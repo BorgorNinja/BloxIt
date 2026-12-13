@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BloxIt — Build & Play (Roblox-Style Engine)</title>
+<link rel="stylesheet" href="css/main.css">
+<link rel="stylesheet" href="css/studio.css">
+<link rel="stylesheet" href="css/creator.css">
+<link rel="stylesheet" href="css/blocks.css">
+<link rel="stylesheet" href="css/selector.css">
+</head>
+<body>
+<div id="app">
+  <!-- 3D viewport (renderer canvas mounts here) -->
+  <div id="viewport"></div>
+
+  <!-- Studio UI mounts here (empty during Play) -->
+  <div id="studioMount"></div>
+
+  <!-- ============ START / HOME SCREEN ============ -->
+  <div id="startScreen">
+    <div class="startCard">
+      <div class="logo">BLOX<span>IT</span></div>
+      <div class="tagline">Build worlds. Script anything. Play with friends (and very friendly bots).</div>
+      <div class="nameRow">
+        <label for="playerNameInput">Display name</label>
+        <input id="playerNameInput" type="text" value="Builder" maxlength="20">
+      </div>
+      <div class="startBtns">
+        <button id="btnPlaySolo" class="bigBtn play">&#9654; PLAY SOLO</button>
+        <button id="btnPlayBots" class="bigBtn bots">&#9654; PLAY WITH BOTS</button>
+        <button id="btnCreator" class="bigBtn creator">&#127912; CREATE A GAME <small>(kids!)</small></button>
+        <button id="btnStudio" class="bigBtn studio">&#128296; OPEN STUDIO</button>
+      </div>
+      <div class="optsRow">
+        <label>Quality
+          <select id="qualitySelect">
+            <option value="performance">Performance (4GB laptops)</option>
+            <option value="balanced" selected>Balanced</option>
+            <option value="ultra">Ultra</option>
+          </select>
+        </label>
+        <label>Bots
+          <select id="botCountSelect">
+            <option value="0">0</option>
+            <option value="2">2</option>
+            <option value="3" selected>3</option>
+            <option value="5">5</option>
+          </select>
+        </label>
+        <label class="chk"><input type="checkbox" id="shadowsChk" checked> Shadows</label>
+        <label class="chk"><input type="checkbox" id="dynResChk" checked> Dynamic resolution</label>
+      </div>
+      <div id="savedNote" class="savedNote hidden"></div>
+      <div class="controlsGrid">
+        <b>Play:</b> WASD move &middot; <b>Mouse</b> look (click to lock) &middot; <b>Space</b> jump &middot; <b>Shift</b> sprint &middot; <b>V</b> first/third camera &middot; <b>Wheel</b> zoom &middot; <b>Enter</b> chat &middot; <b>Esc</b> release mouse<br>
+        <b>Studio:</b> <b>Right-drag</b> orbit &middot; <b>Wheel</b> zoom &middot; <b>WASD/QE</b> move camera &middot; <b>Left-click</b> select &middot; <b>1–4</b> tools &middot; <b>F</b> focus &middot; <b>Ctrl+S</b> save place
+      </div>
+      <div id="startError" class="startError"></div>
+      <div class="footNote">Custom raw-WebGL engine &middot; zero dependencies &middot; runs offline from this folder &middot; saves stay in your browser (localStorage + .bfplace files)</div>
+    </div>
+  </div>
+
+  <!-- ============ PLAYER HUD (Play mode) ============ -->
+  <div id="playerHud" class="hidden">
+    <div id="hudTopLeft" class="hudPanel">
+      <span class="hudLogo">BLOX<b>IT</b></span>
+      <button id="btnLeave" class="hudBtn" title="Back to Studio">■ Studio</button>
+      <button id="btnCamMode" class="hudBtn" title="Toggle first/third person (V)">⛶ Camera</button>
+      <select id="qualitySelectHud" class="hudSel" title="Quality preset">
+        <option value="performance">Performance</option>
+        <option value="balanced" selected>Balanced</option>
+        <option value="ultra">Ultra</option>
+      </select>
+    </div>
+    <div id="playerList" class="hudPanel hidden"></div>
+    <div id="crosshair"></div>
+    <div id="clickPrompt" class="hidden">CLICK to capture the mouse</div>
+    <div id="deathOverlay" class="hidden"><div class="deathTitle">You got bricked!</div><div class="deathSub">Respawning…</div></div>
+    <div id="healthWrap">
+      <div id="healthBar"><div id="healthFill"></div></div>
+      <div id="healthText">100</div>
+    </div>
+    <div id="controlsHint">WASD move · Space jump · Shift sprint · V camera · Enter chat</div>
+  </div>
+
+  <!-- Chat -->
+  <div id="chatPanel" class="hidden">
+    <div id="chatMessages"></div>
+    <div id="chatRow">
+      <input id="chatInput" type="text" maxlength="200" placeholder="Press Enter to chat…">
+      <button id="chatSend">Send</button>
+    </div>
+  </div>
+
+  <!-- Touch controls (shown on touch devices in Play) -->
+  <div id="touchControls" class="hidden">
+    <div id="joyBase"><div id="joyStick"></div></div>
+    <button id="btnJumpTouch">JUMP</button>
+  </div>
+
+  <!-- Perf chip (always visible, tiny) -->
+  <div id="perfChip" title="FPS / frame time. Quality presets: Performance (4GB), Balanced, Ultra."></div>
+</div>
+
+<script src="js/core.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/perf.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/render.js"></script>
+<script src="js/scripting.js"></script>
+<script src="js/network.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/studio.js"></script>
+<script src="js/creator.js"></script>
+<script src="js/blocks.js"></script>
+<script src="js/selector.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

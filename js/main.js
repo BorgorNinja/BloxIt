@@ -1,0 +1,722 @@
+/* BloxIt — main integrator: game loop, input, cameras, Play/Stop, HUD, perf wiring.
+   Module load order (index.html): core, physics, perf, gl, render, scripting, network, templates, studio, creator, blocks, main. */
+(function () {
+  'use strict';
+  var BF = window.BF;
+  var $ = function (id) { return document.getElementById(id); };
+  function startError(msg) { var el = $('startError'); if (el) el.textContent = msg; console.error(msg); }
+  if (!BF || !BF.game) { startError('Engine failed to load (core.js). Serve the bloxit/ folder over http:// or open index.html from disk.'); return; }
+  if (!BF.GL || !BF.Renderer) { startError('WebGL renderer failed to load (gl.js/render.js). Serve the bloxit/ folder over http:// in a WebGL-capable browser.'); return; }
+
+  var game = BF.game;
+  var STEP = 1 / 60;
+  var SAVE_KEY = 'bloxit_place_v1';
+  var listeners = [];
+  var mode = 'studio'; // 'studio' | 'play'
+  var toolMode = 'select';
+  var selected = null;
+  var server = null;
+  var localRec = null;
+  var rigs = {}; // playerId -> rig
+  var rigPhase = {};
+  var playerName = 'Builder';
+  var localShirt = null; // [r,g,b] 0..1 from the Kids Creator wizard
+  var withBotsWanted = 3;
+  var qualityPreset = 'balanced';
+  var shadowsOn = true;
+  var dynResOn = true;
+  var cam = { yaw: 0.6, pitch: 0.32, dist: 14, firstPerson: false }; // play camera (yaw 0 faces -Z)
+  var keys = {};
+  var touchVec = { x: 0, y: 0, jump: false };
+  var acc = 0, lastT = performance.now(), frameCount = 0, hudTimer = 0, perfTimer = 0, dynTimer = 0, lastScale = 1;
+  var chatShownCount = 0;
+  var isTouch = ('ontouchstart' in window);
+
+  function emit(ev) { listeners.slice().forEach(function (cb) { try { cb(ev); } catch (e) { console.error(e); } }); }
+  function output(level, msg, source) {
+    console.log('[' + (level || 'info') + ']' + (source ? ' ' + source + ':' : ''), msg);
+    emit({ type: 'output', level: level || 'info', message: String(msg), source: source || null });
+  }
+  function isTyping() {
+    var a = document.activeElement;
+    if (!a) return false;
+    var t = a.tagName;
+    return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || a.isContentEditable;
+  }
+  function speedOf(part) {
+    var v = part && part.Velocity; if (!v) return 0;
+    if (typeof v.length === 'function') return v.length();
+    if (typeof v.Magnitude === 'number') return v.Magnitude;
+    return Math.sqrt((v.x || 0) * (v.x || 0) + (v.y || 0) * (v.y || 0) + (v.z || 0) * (v.z || 0));
+  }
+  function getParts() {
+    var out = [], ws = game.Workspace;
+    if (!ws) return out;
+    var desc = ws.GetDescendants ? ws.GetDescendants() : [];
+    for (var i = 0; i < desc.length; i++) if (desc[i].IsA && desc[i].IsA('Part')) out.push(desc[i]);
+    return out;
+  }
+  function allScreenGuis() {
+    var out = [], sg = game.StarterGui; if (!sg || !sg.GetDescendants) return out;
+    var d = sg.GetDescendants();
+    for (var i = 0; i < d.length; i++) if (d[i].ClassName === 'ScreenGui') out.push(d[i]);
+    return out;
+  }
+
+  /* ---------------- Renderer ---------------- */
+  var renderer = null;
+  try {
+    renderer = new BF.Renderer($('viewport'), game);
+  } catch (e) { startError('Renderer failed: ' + (e && e.message)); return; }
+  if (renderer.studioCam) {
+    renderer.studioCam.target = new BF.Vector3(0, 2, 0);
+    renderer.studioCam.yaw = 0.7; renderer.studioCam.pitch = 0.45; renderer.studioCam.dist = 40;
+  }
+
+  /* ---------------- Perf presets ---------------- */
+  var PRESETS = {
+    performance: { renderDistance: 140, lodNear: 28, lodMid: 75, shadowDistance: 45, maxPixelRatio: 1, minRenderScale: 0.45 },
+    balanced:    { renderDistance: 260, lodNear: 45, lodMid: 110, shadowDistance: 70, maxPixelRatio: 1.25, minRenderScale: 0.5 },
+    ultra:       { renderDistance: 420, lodNear: 70, lodMid: 190, shadowDistance: 130, maxPixelRatio: 2, minRenderScale: 0.6 }
+  };
+  function applyQuality(name) {
+    qualityPreset = PRESETS[name] ? name : 'balanced';
+    if (BF.Perf && BF.Perf.configure) {
+      var p = PRESETS[qualityPreset];
+      BF.Perf.configure({
+        renderDistance: p.renderDistance, lodNear: p.lodNear, lodMid: p.lodMid,
+        shadowDistance: p.shadowDistance, maxPixelRatio: p.maxPixelRatio,
+        minRenderScale: p.minRenderScale, dynamicResolution: dynResOn
+      });
+    }
+    var a = $('qualitySelect'), b = $('qualitySelectHud');
+    if (a) a.value = qualityPreset; if (b) b.value = qualityPreset;
+    if (renderer && renderer.setRenderScale && !dynResOn) renderer.setRenderScale(1);
+  }
+  function applyShadows() {
+    if (renderer && renderer.setShadowsEnabled) renderer.setShadowsEnabled(shadowsOn);
+    if (BF.Perf && BF.Perf.configure) BF.Perf.configure({ shadowDistance: shadowsOn ? PRESETS[qualityPreset].shadowDistance : 0.0001 });
+  }
+
+  /* ---------------- Engine API (consumed by Studio UI) ---------------- */
+  function setSelected(inst) {
+    selected = inst || null;
+    if (renderer && renderer.setSelected) { try { renderer.setSelected(selected); } catch (e) {} }
+    emit({ type: 'select', instance: selected });
+  }
+  function focusInstance(inst) {
+    if (!inst || !renderer || !renderer.studioCam) return;
+    var p = inst.Position || (inst.CFrame && inst.CFrame.Position);
+    if (!p) return;
+    var t = renderer.studioCam.target;
+    if (t && typeof t.x === 'number') { t.x = p.x; t.y = p.y; t.z = p.z; }
+    else renderer.studioCam.target = new BF.Vector3(p.x, p.y, p.z);
+    var sizeLen = 8;
+    if (inst.Size && typeof inst.Size.length === 'function') sizeLen = inst.Size.length();
+    renderer.studioCam.dist = Math.max(10, Math.min(90, sizeLen * 3));
+  }
+  function savePlaceData() {
+    var data = BF.SavePlace(game);
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(data)); } catch (e) {}
+    return data;
+  }
+  function loadPlaceData(data) {
+    if (!data) throw new Error('No place data given');
+    BF.LoadPlace(game, data);
+    if (renderer.sync) renderer.sync();
+    emit({ type: 'placeLoaded' });
+  }
+  function newPlace() {
+    stopPlay(true);
+    try {
+      if (BF.Templates && BF.Templates.clearWorkspace) BF.Templates.clearWorkspace(game);
+      else { var ws = game.Workspace; ws.GetChildren().slice().forEach(function (c) { c.Destroy(); }); }
+      if (BF.Templates && BF.Templates.build) BF.Templates.build('baseplate', game);
+      else {
+        var bp = BF.Instance.new('Part', game.Workspace); bp.Name = 'Baseplate';
+        bp.Size = new BF.Vector3(64, 2, 64); bp.Position = new BF.Vector3(0, -1, 0);
+        bp.Anchored = true; bp.Material = 'Grass';
+        var sp = BF.Instance.new('SpawnLocation', game.Workspace); sp.Name = 'Spawn';
+        sp.Position = new BF.Vector3(0, 0.5, 0);
+      }
+    } catch (e) { output('error', 'New place failed: ' + e.message); }
+    if (renderer.sync) renderer.sync();
+    emit({ type: 'placeLoaded' });
+    output('info', 'New place created (baseplate + spawn).');
+  }
+  function addBot() {
+    if (!server) { output('warn', 'Start Play first (bots join a running server).'); return null; }
+    var recs = server.attachBots ? server.attachBots(1) : null;
+    var rec = recs && recs[0];
+    if (rec) output('info', 'Bot joined: ' + (rec.player ? rec.player.Name : '#' + rec.id));
+    return rec || null;
+  }
+  function removeBot() {
+    if (!server || !server.getPlayers) return;
+    var bots = server.getPlayers().filter(function (r) { return r.isBot || (r.bot != null); });
+    var last = bots[bots.length - 1];
+    if (last) { server.removePlayer(last.id); output('info', 'Bot left.'); }
+  }
+
+  var engine = {
+    game: game,
+    renderer: renderer,
+    isPlaying: function () { return mode === 'play'; },
+    play: function () { startPlay(withBotsWanted); },
+    stop: function () { stopPlay(false); },
+    getSelected: function () { return selected; },
+    select: function (inst) { setSelected(inst || null); },
+    focusInstance: focusInstance,
+    setToolMode: function (m) { toolMode = m || 'select'; },
+    getToolMode: function () { return toolMode; },
+    savePlaceData: savePlaceData,
+    loadPlaceData: loadPlaceData,
+    newPlace: newPlace,
+    output: output,
+    addBot: addBot,
+    removeBot: removeBot,
+    setShadows: function (b) { shadowsOn = !!b; applyShadows(); },
+    setLocalColor: function (rgb) {
+      // rgb: [r,g,b] 0..1 (creator shirt colour) — recolour the local avatar live
+      localShirt = rgb && rgb.length === 3 ? [rgb[0], rgb[1], rgb[2]] : null;
+      if (localRec && rigs[localRec.id]) { var old = rigs[localRec.id]; delete rigs[localRec.id]; disposeRig(old); }
+    },
+    onEvent: function (cb) {
+      listeners.push(cb);
+      return function () { var i = listeners.indexOf(cb); if (i >= 0) listeners.splice(i, 1); };
+    }
+  };
+  window.BFEngine = engine;
+
+  /* ---------------- Place bootstrap ---------------- */
+  function bootstrapPlace() {
+    var loaded = false;
+    try {
+      var raw = localStorage.getItem(SAVE_KEY);
+      if (raw) {
+        var data = JSON.parse(raw);
+        loadPlaceData(data);
+        loaded = true;
+        var n = $('savedNote');
+        n.textContent = 'Loaded your saved place from this browser. Studio → New Place resets it.';
+        n.classList.remove('hidden');
+      }
+    } catch (e) { console.warn('Saved place unreadable, building default place.', e); }
+    if (!loaded) {
+      try {
+        if (BF.Templates && BF.Templates.buildDefaultPlace) BF.Templates.buildDefaultPlace(game);
+        else if (BF.Templates && BF.Templates.build) BF.Templates.build('showcase', game);
+      } catch (e) { console.error(e); }
+    }
+    if (renderer.sync) renderer.sync();
+  }
+
+  /* ---------------- Play / Stop ---------------- */
+  var PALETTE = [
+    { torso: [0.20, 0.55, 0.95], legs: [0.30, 0.65, 0.30] },
+    { torso: [0.95, 0.35, 0.25], legs: [0.20, 0.25, 0.55] },
+    { torso: [0.98, 0.80, 0.20], legs: [0.45, 0.30, 0.65] },
+    { torso: [0.65, 0.40, 0.85], legs: [0.25, 0.25, 0.25] },
+    { torso: [0.20, 0.85, 0.75], legs: [0.90, 0.55, 0.20] },
+    { torso: [0.95, 0.55, 0.85], legs: [0.35, 0.45, 0.95] }
+  ];
+  function rigFor(rec) {
+    var id = rec.id;
+    if (rigs[id]) return rigs[id];
+    var c = PALETTE[(id - 1) % PALETTE.length];
+    if (rec === localRec && localShirt) c = { torso: localShirt, legs: c.legs };
+    var name = rec.player ? rec.player.Name : 'Player' + id;
+    var rig = null;
+    try {
+      rig = renderer.createAvatar(name, {
+        torso: BF.Color3(c.torso[0], c.torso[1], c.torso[2]),
+        leftLeg: BF.Color3(c.legs[0], c.legs[1], c.legs[2]),
+        rightLeg: BF.Color3(c.legs[0], c.legs[1], c.legs[2]),
+        head: BF.Color3(0.98, 0.85, 0.45),
+        leftArm: BF.Color3(0.98, 0.85, 0.45),
+        rightArm: BF.Color3(0.98, 0.85, 0.45)
+      });
+    } catch (e) { console.error('createAvatar failed', e); }
+    rigs[id] = rig; rigPhase[id] = 0;
+    return rig;
+  }
+  function disposeRig(rig) {
+    if (!rig) return;
+    if (renderer.removeAvatar) { try { renderer.removeAvatar(rig); return; } catch (e) {} }
+    if (rig.group && renderer.scene) renderer.scene.remove(rig.group);
+  }
+  function clearRigs() {
+    Object.keys(rigs).forEach(function (k) { disposeRig(rigs[k]); });
+    rigs = {}; rigPhase = {};
+  }
+  function startPlay(botCount) {
+    if (mode === 'play') return;
+    try {
+      if (BF.Scripts && BF.Scripts.init) BF.Scripts.init({ game: game, onOutput: function (lvl, msg, src) { output(lvl === 'print' ? 'print' : lvl, msg, src); } });
+      server = new BF.Network.Server(game);
+      localRec = server.spawnPlayer((playerName || 'Builder').slice(0, 20) || 'Builder');
+      if (botCount > 0 && server.attachBots) server.attachBots(botCount);
+      if (BF.Scripts && BF.Scripts.stopAll) BF.Scripts.stopAll();
+      if (BF.Scripts && BF.Scripts.runAll) {
+        BF.Scripts.runAll(game);
+        if (BF.Scripts.runAllForContext) BF.Scripts.runAllForContext(game, 'client');
+      }
+    } catch (e) {
+      output('error', 'Play failed to start: ' + (e && e.message));
+      startError('Play failed: ' + (e && e.message)); return;
+    }
+    mode = 'play'; acc = 0;
+    $('studioMount').classList.add('hidden');
+    $('startScreen').classList.add('hidden');
+    $('playerHud').classList.remove('hidden');
+    $('chatPanel').classList.remove('hidden');
+    if (isTouch) $('touchControls').classList.remove('hidden');
+    $('playerList').classList.remove('hidden');
+    cam.yaw = 0.6; cam.pitch = 0.3; cam.dist = 14; cam.firstPerson = false;
+    if (BF.Chat && BF.Chat.clear) { try { BF.Chat.clear(); } catch (e) {} }
+    syncChat(true);
+    if (BF.Chat && BF.Chat.post) BF.Chat.post('System', playerName + ' joined BloxIt!');
+    output('info', '▶ Play started — ' + (localRec && localRec.player ? localRec.player.Name : 'Player') + ' spawned.');
+    emit({ type: 'playstate', playing: true });
+    updateHud(true);
+    maybeLockPointer();
+  }
+  function stopPlay(silent) {
+    if (mode !== 'play' && !server && !localRec) return;
+    if (BF.Scripts && BF.Scripts.stopAll) { try { BF.Scripts.stopAll(); } catch (e) {} }
+    if (server && server.getPlayers) {
+      server.getPlayers().slice().forEach(function (r) { try { server.removePlayer(r.id); } catch (e) {} });
+    }
+    server = null; localRec = null;
+    clearRigs();
+    if (document.pointerLockElement) document.exitPointerLock();
+    mode = 'studio';
+    $('playerHud').classList.add('hidden');
+    $('chatPanel').classList.add('hidden');
+    $('touchControls').classList.add('hidden');
+    $('studioMount').classList.remove('hidden');
+    if (renderer.sync) renderer.sync();
+    if (!silent) { output('info', '■ Play stopped — back in Studio.'); emit({ type: 'playstate', playing: false }); }
+    else emit({ type: 'playstate', playing: false });
+  }
+
+  /* ---------------- Input ---------------- */
+  document.addEventListener('keydown', function (e) {
+    keys[e.code] = true;
+    if (mode === 'play') {
+      if (e.code === 'Enter' && !isTyping()) { e.preventDefault(); var ci = $('chatInput'); ci.focus(); }
+      if (e.code === 'KeyV' && !isTyping()) { cam.firstPerson = !cam.firstPerson; output('info', cam.firstPerson ? 'First-person camera' : 'Third-person camera'); }
+      if (e.code === 'Space') e.preventDefault();
+    }
+  });
+  document.addEventListener('keyup', function (e) { keys[e.code] = false; });
+  window.addEventListener('blur', function () { keys = {}; });
+
+  function maybeLockPointer() {
+    if (mode !== 'play' || isTouch || isTyping()) return;
+    var el = renderer.domElement;
+    if (el && el.requestPointerLock && document.pointerLockElement !== el) {
+      var p = el.requestPointerLock();
+      if (p && p.catch) p.catch(function () {});
+    }
+  }
+  document.addEventListener('pointerlockchange', function () {
+    var locked = !!document.pointerLockElement;
+    $('clickPrompt').classList.toggle('hidden', !(mode === 'play' && !locked && !isTouch));
+    $('crosshair').style.opacity = locked ? '1' : '0.35';
+  });
+  document.addEventListener('mousemove', function (e) {
+    if (mode === 'play' && document.pointerLockElement === renderer.domElement) {
+      cam.yaw -= e.movementX * 0.0024;
+      cam.pitch -= e.movementY * 0.0024;
+      cam.pitch = Math.max(-1.25, Math.min(1.35, cam.pitch));
+    }
+  });
+  // Studio orbit (right-drag) + play click handling on canvas
+  var orbiting = false, orbitLast = { x: 0, y: 0 }, panning = false;
+  function canvasEl() { return renderer.domElement; }
+  document.addEventListener('contextmenu', function (e) { if (e.target === canvasEl()) e.preventDefault(); });
+  // attach after renderer canvas exists
+  function bindCanvas() {
+    var el = canvasEl(); if (!el || el._bfBound) return; el._bfBound = true;
+    el.addEventListener('pointerdown', function (e) {
+      if (mode === 'play') {
+        if (!isTouch && !document.pointerLockElement) { maybeLockPointer(); return; }
+        if (document.pointerLockElement === el && e.button === 0) fireClickDetector();
+        return;
+      }
+      // studio camera
+      if (e.button === 2) { orbiting = true; orbitLast = { x: e.clientX, y: e.clientY }; }
+      if (e.button === 1) { panning = true; orbitLast = { x: e.clientX, y: e.clientY }; e.preventDefault(); }
+    });
+    el.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      if (mode === 'play') { if (!cam.firstPerson) cam.dist = Math.max(3, Math.min(28, cam.dist + Math.sign(e.deltaY) * 2)); }
+      else if (renderer.studioCam) renderer.studioCam.dist = Math.max(4, Math.min(300, renderer.studioCam.dist + Math.sign(e.deltaY) * (renderer.studioCam.dist * 0.12)));
+    }, { passive: false });
+  }
+  document.addEventListener('pointermove', function (e) {
+    if (mode !== 'studio') return;
+    var sc = renderer.studioCam; if (!sc) return;
+    if (orbiting) {
+      sc.yaw += (e.clientX - orbitLast.x) * 0.008;
+      sc.pitch -= (e.clientY - orbitLast.y) * 0.008;
+      sc.pitch = Math.max(-1.45, Math.min(1.45, sc.pitch));
+      orbitLast = { x: e.clientX, y: e.clientY };
+    } else if (panning) {
+      var s = sc.dist * 0.0016, dx = (e.clientX - orbitLast.x) * s, dy = (e.clientY - orbitLast.y) * s;
+      var right = { x: Math.cos(sc.yaw), z: -Math.sin(sc.yaw) };
+      sc.target.x -= right.x * dx; sc.target.z -= right.z * dx; sc.target.y += dy;
+      orbitLast = { x: e.clientX, y: e.clientY };
+    }
+  });
+  document.addEventListener('pointerup', function () { orbiting = false; panning = false; });
+  bindCanvas();
+
+  function fireClickDetector() {
+    if (!BF.Physics || !localRec || !renderer.camera) return;
+    var cp = renderer.camera.position;
+    var fwd = { x: 0, y: 0, z: -1 };
+    if (renderer.camera.getWorldDirection) renderer.camera.getWorldDirection(fwd);
+    var parts = getParts();
+    var hit = BF.Physics.raycast(new BF.Vector3(cp.x, cp.y, cp.z), new BF.Vector3(fwd.x, fwd.y, fwd.z), parts, { maxDistance: 64 });
+    if (!hit || !hit.part) return;
+    var queue = [hit.part], guard = 0;
+    while (queue.length && guard++ < 40) {
+      var o = queue.shift();
+      if (o.ClassName === 'ClickDetector' && o.MouseClick && o.MouseClick.fire) {
+        o.MouseClick.fire(localRec.player); return;
+      }
+      if (o.GetChildren) o.GetChildren().forEach(function (c) { queue.push(c); });
+      if (o.Parent) queue.push(o.Parent);
+    }
+  }
+
+  /* Touch look + joystick */
+  (function bindTouch() {
+    var lastLook = null;
+    document.addEventListener('pointerdown', function (e) {
+      if (mode !== 'play' || e.pointerType !== 'touch') return;
+      if (e.target === canvasEl() && e.clientX > window.innerWidth * 0.4) lastLook = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (!lastLook || e.pointerId !== lastLook.id) return;
+      cam.yaw -= (e.clientX - lastLook.x) * 0.005;
+      cam.pitch -= (e.clientY - lastLook.y) * 0.005;
+      cam.pitch = Math.max(-1.25, Math.min(1.35, cam.pitch));
+      lastLook.x = e.clientX; lastLook.y = e.clientY;
+    });
+    var up = function (e) { if (lastLook && e.pointerId === lastLook.id) lastLook = null; };
+    document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+    var base = $('joyBase'), stick = $('joyStick'), joyId = null;
+    function joyMove(e) {
+      var r = base.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      var dx = e.clientX - cx, dy = e.clientY - cy, m = Math.hypot(dx, dy), max = 40;
+      if (m > max) { dx = dx / m * max; dy = dy / m * max; }
+      stick.style.left = (34 + dx) + 'px'; stick.style.top = (34 + dy) + 'px';
+      touchVec.x = dx / max; touchVec.y = dy / max;
+    }
+    if (base) {
+      base.addEventListener('pointerdown', function (e) { joyId = e.pointerId; base.setPointerCapture(e.pointerId); joyMove(e); });
+      base.addEventListener('pointermove', function (e) { if (e.pointerId === joyId) joyMove(e); });
+      var joyEnd = function () { joyId = null; touchVec.x = 0; touchVec.y = 0; stick.style.left = '34px'; stick.style.top = '34px'; };
+      base.addEventListener('pointerup', joyEnd); base.addEventListener('pointercancel', joyEnd);
+    }
+    var jb = $('btnJumpTouch');
+    if (jb) {
+      jb.addEventListener('pointerdown', function (e) { e.preventDefault(); touchVec.jump = true; });
+      jb.addEventListener('pointerup', function () { touchVec.jump = false; });
+      jb.addEventListener('pointercancel', function () { touchVec.jump = false; });
+    }
+  })();
+
+  /* ---------------- HUD / chat ---------------- */
+  function syncChat(force) {
+    if (!BF.Chat || !BF.Chat.messages) return;
+    var msgs = BF.Chat.messages;
+    if (!force && msgs.length === chatShownCount) return;
+    var box = $('chatMessages'); if (!box) return;
+    if (force) { box.innerHTML = ''; chatShownCount = 0; }
+    for (; chatShownCount < msgs.length; chatShownCount++) {
+      var m = msgs[chatShownCount], div = document.createElement('div');
+      div.className = 'cm' + (m.author === (localRec && localRec.player ? localRec.player.Name : '') ? ' me' : (m.author === 'System' ? ' system' : ''));
+      var b = document.createElement('b'); b.textContent = m.author + ': ';
+      div.appendChild(b); div.appendChild(document.createTextNode(m.text));
+      box.appendChild(div);
+    }
+    while (box.children.length > 60) box.removeChild(box.firstChild);
+    box.scrollTop = box.scrollHeight;
+  }
+  function sendChat() {
+    var inp = $('chatInput'), text = inp.value.trim();
+    if (text && BF.Chat && BF.Chat.post) {
+      BF.Chat.post(localRec && localRec.player ? localRec.player.Name : playerName, text);
+      syncChat(true);
+    }
+    inp.value = ''; inp.blur();
+  }
+  $('chatSend').addEventListener('click', sendChat);
+  $('chatInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); sendChat(); } e.stopPropagation(); });
+
+  var PL_DOT = ['#19d67c', '#3d9be9', '#f2c531', '#e95d3d', '#9b6fe9', '#e963c1'];
+  function updateHud(force) {
+    if (mode !== 'play') return;
+    var fill = $('healthFill'), txt = $('healthText'), ov = $('deathOverlay');
+    if (localRec) {
+      var h = localRec.humanoid ? Math.max(0, Math.round(localRec.humanoid.Health)) : 100;
+      var mx = localRec.humanoid ? (localRec.humanoid.MaxHealth || 100) : 100;
+      fill.style.width = (mx > 0 ? (h / mx * 100) : 100) + '%';
+      fill.className = h <= 0 ? 'dead' : (h <= 35 ? 'hurt' : '');
+      txt.textContent = String(h);
+      ov.classList.toggle('hidden', h > 0);
+    }
+    var pl = $('playerList');
+    if (server && server.getPlayers) {
+      var recs = server.getPlayers();
+      pl.innerHTML = '<div class="plHead">PLAYERS (' + recs.length + ')</div>' + recs.map(function (r, i) {
+        var hp = r.humanoid ? Math.max(0, Math.round(r.humanoid.Health)) : 100;
+        return '<div class="plRow"><span class="plDot" style="background:' + PL_DOT[i % PL_DOT.length] + '"></span><span>' + (r.player ? r.player.Name : ('Player' + r.id)) + (r === localRec ? ' (you)' : '') + '</span><span style="margin-left:auto;color:#9fb4cc">' + hp + '♥</span></div>';
+      }).join('');
+    }
+  }
+
+  /* ---------------- Movement input ---------------- */
+  function computeInput() {
+    var sprint = keys['ShiftLeft'] || keys['ShiftRight'];
+    var speedBase = 16 * (sprint ? 1.7 : 1);
+    var f = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0);
+    var r = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0);
+    // touch joystick: up = forward
+    f += -touchVec.y; r += touchVec.x;
+    var m = Math.hypot(f, r);
+    if (m > 1) { f /= m; r /= m; }
+    var sin = Math.sin(cam.yaw), cos = Math.cos(cam.yaw);
+    // camera forward XZ = (-sin, -cos); right XZ = (cos, -sin)
+    var vx = (-sin * f + cos * r) * speedBase;
+    var vz = (-cos * f - sin * r) * speedBase;
+    var rigYaw = (m > 0.01) ? Math.atan2(vx, vz) : (localRec ? localRec.yaw || 0 : 0);
+    return {
+      vx: vx, vz: vz, yaw: rigYaw,
+      jump: !!(keys['Space'] || touchVec.jump)
+    };
+  }
+  function studioCameraKeys(dt) {
+    var sc = renderer.studioCam; if (!sc || isTyping()) return;
+    var sp = sc.dist * 0.9 * dt * (keys['ShiftLeft'] ? 3 : 1);
+    var sin = Math.sin(sc.yaw), cos = Math.cos(sc.yaw);
+    if (keys['KeyW']) { sc.target.x -= sin * sp; sc.target.z -= cos * sp; }
+    if (keys['KeyS']) { sc.target.x += sin * sp; sc.target.z += cos * sp; }
+    if (keys['KeyA']) { sc.target.x -= cos * sp; sc.target.z += sin * sp; }
+    if (keys['KeyD']) { sc.target.x += cos * sp; sc.target.z -= sin * sp; }
+    if (keys['KeyQ']) sc.target.y -= sp;
+    if (keys['KeyE']) sc.target.y += sp;
+  }
+
+  /* ---------------- Main loop ---------------- */
+  var _fwd = { x: 0, y: 0, z: -1 };
+  function applyPerfCulling() {
+    if (!BF.Perf || !BF.Perf.applyToRenderer || !renderer.camera) return;
+    try {
+      var cp = renderer.camera.position;
+      var fwd = _fwd;
+      if (renderer.camera.getWorldDirection) renderer.camera.getWorldDirection(fwd);
+      var fov = renderer.camera.fov || 70;
+      BF.Perf.applyToRenderer(renderer, {
+        cameraPos: cp, forward: fwd,
+        cosHalfFov: Math.cos((fov * Math.PI / 180) / 2) * 0.85,
+        frame: frameCount
+      });
+    } catch (e) { /* perf is best-effort, never break the frame */ }
+  }
+  function stepPlay(dt) {
+    var input = computeInput();
+    if (localRec && server && server.setInput) server.setInput(localRec.id, input);
+    if (server && server.step) server.step(dt);
+    // dynamic parts (sleeping + far bodies thinned via BF.Perf when available)
+    if (BF.Physics && BF.Physics.stepParts) {
+      var parts = getParts().filter(function (p) { return !p.Anchored && p.CanCollide !== false; });
+      var awake = [];
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i], sp = speedOf(p);
+        if (BF.Perf && BF.Perf.Sleep) {
+          if (p._sleeping && sp > 0.12) BF.Perf.Sleep.wake(p);
+          if (BF.Perf.Sleep.step(p, dt, sp)) continue;
+        }
+        awake.push(p);
+      }
+      if (awake.length) BF.Physics.stepParts(awake, dt, (game.Workspace && game.Workspace.Gravity) || 60);
+    }
+    if (BF.Scripts && BF.Scripts.tick) BF.Scripts.tick(dt);
+  }
+  function syncRigs(frameDt) {
+    if (!server || !server.getPlayers) return;
+    var alive = {};
+    server.getPlayers().forEach(function (rec) {
+      alive[rec.id] = true;
+      var rig = rigFor(rec);
+      if (!rig || !rec.state) return;
+      var pos = rec.state.position, vel = rec.state.velocity;
+      var hs = vel ? Math.hypot(vel.x || 0, vel.z || 0) : 0;
+      rigPhase[rec.id] = (rigPhase[rec.id] || 0) + frameDt * (2 + hs * 0.55);
+      var amt = Math.max(0, Math.min(1, hs / 14));
+      if (rig.update) rig.update(pos, rec.yaw || 0);
+      if (rig.setWalk) rig.setWalk(rigPhase[rec.id], amt);
+      var dead = rec.humanoid && rec.humanoid.Health <= 0;
+      if (rig.group) rig.group.visible = !dead;
+      if (rec === localRec && rig.setHeadVisible) rig.setHeadVisible(!cam.firstPerson);
+    });
+    Object.keys(rigs).forEach(function (k) {
+      if (!alive[k]) {
+        var rig = rigs[delete rigs[k]]; delete rigPhase[k];
+        disposeRig(rig);
+      }
+    });
+  }
+  function loop(now) {
+    requestAnimationFrame(loop);
+    var frameMs = Math.min(100, Math.max(0, now - lastT)); lastT = now; frameCount++;
+    if (BF.Perf && BF.Perf.Stats && BF.Perf.Stats.noteFrame) BF.Perf.Stats.noteFrame(frameMs);
+
+    if (mode === 'play') {
+      acc += Math.min(0.25, frameMs / 1000);
+      var steps = 0;
+      var input = computeInput();
+      while (acc >= STEP && steps < 5) {
+        if (localRec && server && server.setInput) server.setInput(localRec.id, input);
+        if (server && server.step) server.step(STEP);
+        if (BF.Physics && BF.Physics.stepParts) {
+          var parts = getParts().filter(function (p) { return !p.Anchored && p.CanCollide !== false && !p._runtime; });
+          var awake = [];
+          for (var i = 0; i < parts.length; i++) {
+            var p = parts[i], sp = speedOf(p);
+            if (BF.Perf && BF.Perf.Sleep) {
+              if (p._sleeping && sp > 0.12) BF.Perf.Sleep.wake(p);
+              if (BF.Perf.Sleep.step(p, STEP, sp)) continue;
+            }
+            awake.push(p);
+          }
+          if (awake.length) BF.Physics.stepParts(awake, STEP, (game.Workspace && game.Workspace.Gravity) || 60);
+        }
+        if (BF.Scripts && BF.Scripts.tick) BF.Scripts.tick(STEP);
+        acc -= STEP; steps++;
+      }
+      if (acc >= STEP) acc = 0; // drop spiral-of-death debt
+      syncRigs(Math.min(0.05, frameMs / 1000));
+      if (localRec && localRec.state) {
+        if (renderer.updatePlayerCamera) {
+          // Renderer conventions (render.js header, final): yaw is ALWAYS camera yaw;
+          // 'first' pitch = look pitch (up positive); 'third' pitch = ELEVATION (0.35 - pitch,
+          // so mouse-up still looks up). Character facing yaw is separate: atan2(vx, vz).
+          if (cam.firstPerson) renderer.updatePlayerCamera(localRec.state.position, cam.yaw, cam.pitch, 'first', cam.dist);
+          else renderer.updatePlayerCamera(localRec.state.position, cam.yaw, 0.35 - cam.pitch, 'third', cam.dist);
+        }
+      }
+      if (renderer.syncGui) {
+        try { renderer.syncGui(allScreenGuis(), function () {}); } catch (e) {}
+      }
+      hudTimer -= frameMs;
+      if (hudTimer <= 0) { hudTimer = 250; updateHud(); syncChat(); }
+    } else {
+      studioCameraKeys(Math.min(0.05, frameMs / 1000));
+      if (renderer.updateStudioCamera) renderer.updateStudioCamera();
+      if (renderer.syncGui) { try { renderer.syncGui([]); } catch (e) {} } // no player GUI in Studio
+    }
+
+    if (renderer.sync) { try { renderer.sync(); } catch (e) { console.error('sync', e); } }
+    applyPerfCulling();
+
+    // dynamic resolution (hysteresis inside BF.Perf.DynamicRes)
+    dynTimer -= frameMs;
+    if (dynResOn && BF.Perf && BF.Perf.DynamicRes && dynTimer <= 0) {
+      dynTimer = 400;
+      var s = BF.Perf.DynamicRes.update(frameMs);
+      if (s && Math.abs(s - lastScale) > 0.02) {
+        lastScale = s;
+        if (renderer.setRenderScale) renderer.setRenderScale(s);
+      }
+    }
+
+    if (renderer.render) renderer.render();
+
+    perfTimer -= frameMs;
+    if (perfTimer <= 0) {
+      perfTimer = 500;
+      var chip = $('perfChip');
+      if (chip) {
+        var st = (BF.Perf && BF.Perf.Stats && BF.Perf.Stats.report) ? BF.Perf.Stats.report() : null;
+        var fps = st ? Math.round(st.fps) : 0;
+        var tierTxt = '';
+        if (renderer.getStats) { try { var rs = renderer.getStats(); if (rs && rs.tierCounts) tierTxt = ' · LOD ' + rs.tierCounts.join('/'); } catch (e) {} }
+        chip.textContent = fps + ' fps · ' + (st ? st.frameMs.toFixed(1) : '?') + ' ms' + tierTxt + (mode === 'play' ? '' : ' · STUDIO');
+      }
+    }
+  }
+
+  /* ---------------- Wire UI ---------------- */
+  function readStartOptions() {
+    playerName = ($('playerNameInput').value || 'Builder').trim().slice(0, 20) || 'Builder';
+    withBotsWanted = parseInt($('botCountSelect').value, 10) || 0;
+    qualityPreset = $('qualitySelect').value || 'balanced';
+    shadowsOn = $('shadowsChk').checked; dynResOn = $('dynResChk').checked;
+    applyQuality(qualityPreset); applyShadows();
+  }
+  $('btnPlaySolo').addEventListener('click', function () { readStartOptions(); withBotsWanted = 0; startPlay(0); });
+  $('btnPlayBots').addEventListener('click', function () { readStartOptions(); if (!withBotsWanted) withBotsWanted = 3; startPlay(withBotsWanted); });
+  $('btnCreator').addEventListener('click', function () {
+    readStartOptions();
+    if (BF.Creator && BF.Creator.open) BF.Creator.open();
+    else startError('Creator module unavailable (creator.js).');
+  });
+  $('btnStudio').addEventListener('click', function () {
+    readStartOptions();
+    $('startScreen').classList.add('hidden');
+    $('studioMount').classList.remove('hidden');
+    output('info', 'Studio ready — insert parts, script them, then press Play.');
+  });
+  $('btnLeave').addEventListener('click', function () { stopPlay(false); });
+  $('btnCamMode').addEventListener('click', function () { cam.firstPerson = !cam.firstPerson; });
+  $('qualitySelect').addEventListener('change', function () { qualityPreset = this.value; applyQuality(qualityPreset); });
+  $('qualitySelectHud').addEventListener('change', function () { qualityPreset = this.value; applyQuality(qualityPreset); });
+  $('shadowsChk').addEventListener('change', function () { shadowsOn = this.checked; applyShadows(); });
+  $('dynResChk').addEventListener('change', function () { dynResOn = this.checked; if (BF.Perf && BF.Perf.configure) BF.Perf.configure({ dynamicResolution: dynResOn }); if (!dynResOn && renderer.setRenderScale) renderer.setRenderScale(1); });
+
+  window.addEventListener('error', function (e) { output('error', (e.message || 'script error')); });
+
+  /* ---------------- Boot ---------------- */
+  applyQuality('balanced');
+  applyShadows();
+  bootstrapPlace();
+  bindCanvas();
+  if (BF.Studio && BF.Studio.init) {
+    try { BF.Studio.init($('studioMount'), engine); }
+    catch (e) { startError('Studio UI failed: ' + (e && e.message)); }
+  } else {
+    output('warn', 'Studio UI module unavailable — Play mode still works.');
+  }
+  if (BF.Creator && BF.Creator.init) {
+    try { BF.Creator.init(engine, { readName: function () { return ($('playerNameInput').value || 'Builder'); } }); }
+    catch (e) { startError('Creator failed: ' + (e && e.message)); }
+  }
+  if (BF.Blocks && BF.Blocks.init) {
+    try { BF.Blocks.init(engine); }
+    catch (e) { startError('BlockScript failed: ' + (e && e.message)); }
+  }
+  /* Desktop-app modes (Electron loads index.html?mode=player|studio; browser default = all-in-one) */
+  var URLMODE = '';
+  try { URLMODE = new URLSearchParams(window.location.search).get('mode') || ''; } catch (e) {}
+  if (URLMODE === 'player' && BF.Selector && BF.Selector.init) {
+    try { BF.Selector.init(engine); }
+    catch (e) { startError('Game Selector failed: ' + (e && e.message)); }
+  }
+  if (URLMODE === 'studio') {
+    $('startScreen').classList.add('hidden');
+    $('studioMount').classList.remove('hidden');
+    setTimeout(function () { output('info', '🛠 BloxIt Studio — build something amazing, then press Play.'); }, 50);
+  }
+  if (BF.Chat && BF.Chat.MessageReceived && BF.Chat.MessageReceived.connect) {
+    BF.Chat.MessageReceived.connect(function () { syncChat(); });
+  }
+  if (renderer.sync) renderer.sync();
+  requestAnimationFrame(loop);
+  output('info', 'BloxIt ready. Pick Play or open Studio.');
+})();

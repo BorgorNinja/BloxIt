@@ -1,0 +1,28 @@
+# BloxItStudio — electron-builder config.
+# Builds a win-unpacked (dir) folder into dist/studio; the master NSIS
+# installer (installer/BloxIt.nsi) wraps it together with the player build
+# into the single dist/BloxIt-Setup.exe. No per-app NSIS build is shipped.
+appId: com.borgorninja.bloxity.studio
+productName: BloxItStudio
+directories:
+  output: dist/studio
+  buildResources: build/icons
+files:
+  - index.html
+  - js/**
+  - css/**
+  - docs/**
+  - package.json
+  - apps/studio/**
+asar: true
+# Root package.json "main" points at the player app; override the packaged
+# entry point for this build (also satisfies electron-builder's asar sanity check).
+extraMetadata:
+  main: apps/studio/main.js
+win:
+  target:
+    - target: dir
+      arch:
+        - x64
+  icon: build/icons/icon-studio.ico
+# electronDownload cache: default (%LOCALAPPDATA%\electron-builder\Cache\electron)

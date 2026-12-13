@@ -1,0 +1,27 @@
+# BloxItPlayer — electron-builder config.
+# Builds a win-unpacked (dir) folder into dist/player; the master NSIS
+# installer (installer/BloxIt.nsi) wraps it together with the studio build
+# into the single dist/BloxIt-Setup.exe. No per-app NSIS build is shipped.
+appId: com.borgorninja.bloxity.player
+productName: BloxItPlayer
+directories:
+  output: dist/player
+  buildResources: build/icons
+files:
+  - index.html
+  - js/**
+  - css/**
+  - docs/**
+  - package.json
+  - apps/player/**
+asar: true
+# Root package.json "main" points at the player app; make it explicit here.
+extraMetadata:
+  main: apps/player/main.js
+win:
+  target:
+    - target: dir
+      arch:
+        - x64
+  icon: build/icons/icon-player.ico
+# electronDownload cache: default (%LOCALAPPDATA%\electron-builder\Cache\electron)

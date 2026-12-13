@@ -1,0 +1,91 @@
+/* BloxIt player-side UI (Studio UI lives in studio.css) */
+* { margin:0; padding:0; box-sizing:border-box; }
+html,body { width:100%; height:100%; overflow:hidden; background:#0d1117; font-family:'Segoe UI',Arial,Helvetica,sans-serif; color:#e8ecf1; }
+#app { position:fixed; inset:0; }
+#viewport { position:absolute; inset:0; overflow:hidden; background:#87b5e5; }
+#viewport canvas { display:block; image-rendering:pixelated; }
+#studioMount { position:absolute; inset:0; pointer-events:none; }
+.hidden { display:none !important; }
+button { font-family:inherit; }
+input,select { font-family:inherit; }
+
+/* ---------- Start screen ---------- */
+#startScreen { position:absolute; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:16px; background:linear-gradient(180deg, rgba(10,16,28,.55), rgba(8,12,20,.82)); }
+.startCard { width:min(640px,94vw); max-height:94vh; overflow-y:auto; background:rgba(17,23,34,.94); border:2px solid #2b3a52; border-radius:14px; padding:26px 30px 18px; text-align:center; box-shadow:0 18px 60px rgba(0,0,0,.6); }
+.logo { font-size:52px; font-weight:900; letter-spacing:2px; color:#fff; text-shadow:0 4px 0 #14202f, 0 0 24px rgba(25,214,124,.35); }
+.logo span { color:#19d67c; }
+.tagline { color:#9fb4cc; margin:6px 0 18px; font-size:15px; }
+.nameRow { display:flex; gap:10px; align-items:center; justify-content:center; margin-bottom:16px; color:#b9c9dd; font-size:14px; }
+.nameRow input { background:#0c1220; border:1px solid #33465f; color:#fff; border-radius:8px; padding:8px 12px; font-size:15px; width:200px; text-align:center; }
+.startBtns { display:flex; flex-direction:column; gap:10px; align-items:center; }
+.bigBtn { width:min(360px,86vw); padding:13px 10px; font-size:18px; font-weight:800; letter-spacing:1px; border-radius:10px; border:2px solid rgba(0,0,0,.45); cursor:pointer; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.5); }
+.bigBtn:hover { filter:brightness(1.15); transform:scale(1.02); }
+.bigBtn:active { transform:scale(.98); }
+.bigBtn.play { background:linear-gradient(#38e08a,#0ea85c); }
+.bigBtn.bots { background:linear-gradient(#5ea8ff,#2b6fe0); }
+.bigBtn.studio { background:linear-gradient(#ffb347,#e07f1f); }
+.bigBtn.creator { background:linear-gradient(#c86bff,#8b3fe0); }
+.bigBtn.creator small { font-size:12px; font-weight:700; opacity:.85; }
+.optsRow { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:center; align-items:center; margin:18px 0 6px; font-size:13px; color:#b9c9dd; }
+.optsRow select { background:#0c1220; color:#fff; border:1px solid #33465f; border-radius:6px; padding:5px 8px; }
+.optsRow .chk { display:flex; align-items:center; gap:6px; cursor:pointer; }
+.savedNote { color:#19d67c; font-size:13px; margin-top:8px; }
+.controlsGrid { margin-top:16px; text-align:left; font-size:12.5px; line-height:1.65; color:#9fb4cc; background:rgba(8,13,22,.7); border:1px solid #263650; border-radius:10px; padding:10px 14px; }
+.controlsGrid b { color:#ffd76a; }
+.startError { color:#ff7b7b; font-size:13px; margin-top:10px; min-height:16px; white-space:pre-wrap; }
+.footNote { color:#5f748f; font-size:11px; margin-top:14px; }
+
+/* ---------- Player HUD ---------- */
+#playerHud { position:absolute; inset:0; z-index:20; pointer-events:none; }
+.hudPanel { position:absolute; display:flex; gap:8px; align-items:center; background:rgba(12,18,28,.78); border:1px solid rgba(90,120,160,.5); border-radius:10px; padding:7px 10px; pointer-events:auto; }
+#hudTopLeft { top:12px; left:12px; }
+.hudLogo { font-weight:900; letter-spacing:1px; font-size:15px; }
+.hudLogo b { color:#19d67c; }
+.hudBtn { background:#22344d; color:#dbe7f5; border:1px solid #3d5a80; border-radius:7px; padding:5px 10px; font-size:12.5px; cursor:pointer; }
+.hudBtn:hover { background:#2d4767; }
+.hudSel { background:#0c1220; color:#fff; border:1px solid #33465f; border-radius:6px; padding:4px 6px; font-size:12px; }
+#playerList { top:12px; right:12px; flex-direction:column; align-items:flex-start; gap:3px; font-size:13px; min-width:150px; }
+#playerList .plHead { font-weight:800; color:#ffd76a; font-size:12px; letter-spacing:1px; }
+#playerList .plRow { display:flex; align-items:center; gap:7px; }
+#playerList .plDot { width:10px; height:10px; border-radius:3px; display:inline-block; border:1px solid rgba(0,0,0,.5); }
+#crosshair { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:18px; height:18px; }
+#crosshair::before,#crosshair::after { content:''; position:absolute; background:rgba(255,255,255,.9); box-shadow:0 0 3px #000; }
+#crosshair::before { left:8px; top:0; width:2px; height:18px; }
+#crosshair::after { top:8px; left:0; height:2px; width:18px; }
+#clickPrompt { position:absolute; top:58%; left:50%; transform:translate(-50%,-50%); background:rgba(10,16,26,.85); border:2px solid #19d67c; color:#fff; font-weight:800; letter-spacing:1px; padding:12px 22px; border-radius:10px; pointer-events:none; }
+#deathOverlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:rgba(120,10,10,.35); pointer-events:none; }
+.deathTitle { font-size:44px; font-weight:900; color:#fff; text-shadow:0 3px 0 #6b0000,0 0 22px rgba(255,0,0,.7); }
+.deathSub { color:#ffd7d7; margin-top:6px; font-size:16px; }
+#healthWrap { position:absolute; bottom:34px; left:50%; transform:translateX(-50%); width:min(340px,70vw); display:flex; align-items:center; gap:10px; }
+#healthBar { flex:1; height:20px; background:rgba(8,12,20,.75); border:2px solid rgba(255,255,255,.65); border-radius:10px; overflow:hidden; }
+#healthFill { height:100%; width:100%; background:linear-gradient(#4fe38d,#17a856); transition:width .15s; }
+#healthFill.hurt { background:linear-gradient(#ffb347,#e07f1f); }
+#healthFill.dead { background:linear-gradient(#ff6b6b,#c81e1e); width:0% !important; }
+#healthText { font-weight:900; font-size:17px; text-shadow:0 2px 3px #000; min-width:40px; }
+#controlsHint { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); font-size:12px; color:rgba(255,255,255,.75); text-shadow:0 1px 3px #000; white-space:nowrap; }
+
+/* ---------- Chat ---------- */
+#chatPanel { position:absolute; left:12px; bottom:74px; width:min(380px,86vw); z-index:25; background:rgba(10,16,26,.72); border:1px solid rgba(90,120,160,.45); border-radius:10px; padding:8px; }
+#chatMessages { height:132px; overflow-y:auto; font-size:13px; line-height:1.45; padding-right:4px; }
+#chatMessages .cm b { color:#7fd0ff; }
+#chatMessages .cm.system { color:#9fe8bb; }
+#chatMessages .cm.me b { color:#ffd76a; }
+#chatRow { display:flex; gap:6px; margin-top:6px; }
+#chatInput { flex:1; background:#0a101c; border:1px solid #33465f; color:#fff; border-radius:7px; padding:7px 10px; font-size:13px; }
+#chatSend { background:#0ea85c; color:#fff; border:none; border-radius:7px; padding:7px 12px; font-weight:700; cursor:pointer; }
+
+/* ---------- Touch ---------- */
+#touchControls { position:absolute; inset:0; z-index:24; pointer-events:none; }
+#joyBase { position:absolute; left:26px; bottom:96px; width:118px; height:118px; border-radius:50%; background:rgba(255,255,255,.10); border:2px solid rgba(255,255,255,.35); pointer-events:auto; }
+#joyStick { position:absolute; left:34px; top:34px; width:50px; height:50px; border-radius:50%; background:rgba(255,255,255,.45); border:2px solid rgba(255,255,255,.6); }
+#btnJumpTouch { position:absolute; right:30px; bottom:104px; width:86px; height:86px; border-radius:50%; background:rgba(25,214,124,.55); border:2px solid rgba(255,255,255,.6); color:#fff; font-weight:900; font-size:16px; pointer-events:auto; }
+
+/* ---------- Perf chip ---------- */
+#perfChip { position:absolute; right:10px; bottom:10px; z-index:45; font-size:11px; font-family:Consolas,monospace; color:#9fe8bb; background:rgba(8,14,10,.72); border:1px solid rgba(60,160,100,.5); border-radius:7px; padding:4px 8px; pointer-events:none; }
+
+@media (max-width:700px){
+  .logo { font-size:38px; }
+  #controlsHint { display:none; }
+  #chatPanel { bottom:190px; }
+  #healthWrap { bottom:220px; }
+}
