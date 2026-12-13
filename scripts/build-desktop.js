@@ -172,7 +172,7 @@ function ensureMakensis() {
   if (mk) return mk;
   console.log('[build-desktop] makensis not found in the electron-builder NSIS cache, NSIS install folders, or PATH.');
   console.log('[build-desktop] Fetching NSIS via a throwaway electron-builder NSIS build of the player config...');
-  run('npx electron-builder --config electron-builder.player.yml --win nsis',
+  run('npx electron-builder --config electron-builder.player.yml --win nsis --publish never',
     'fetch NSIS (throwaway player NSIS build, deleted afterwards)');
   cleanupThrowawayPlayerNsis();
   mk = findMakensis();
@@ -198,8 +198,8 @@ console.log('[build-desktop] repo root: ' + ROOT);
 checkJsSyntaxWithRetry();
 
 run('"' + process.execPath + '" scripts/make-icons.js', 'step 1/4: generate icons (scripts/make-icons.js)');
-run('npx electron-builder --config electron-builder.player.yml', 'step 2/4: BloxItPlayer (dir target -> dist/player/win-unpacked)');
-run('npx electron-builder --config electron-builder.studio.yml', 'step 3/4: BloxItStudio (dir target -> dist/studio/win-unpacked)');
+run('npx electron-builder --config electron-builder.player.yml --publish never', 'step 2/4: BloxItPlayer (dir target -> dist/player/win-unpacked)');
+run('npx electron-builder --config electron-builder.studio.yml --publish never', 'step 3/4: BloxItStudio (dir target -> dist/studio/win-unpacked)');
 
 if (buildInstaller) {
   const makensis = ensureMakensis();
