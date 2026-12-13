@@ -4,8 +4,9 @@ name: Build BloxIt for Windows
 # BloxIt-Setup.exe installer on a GitHub Windows runner, so nobody
 # needs a fast PC or a local toolchain to get a setup.exe.
 #
-# - Every push to main: builds + tests, uploads BloxIt-Setup.exe as a workflow artifact.
-# - Push a tag like v1.0.0: also creates a GitHub Release with BloxIt-Setup.exe attached.
+# - Every push to main: builds + tests, uploads BloxIt-Setup.exe as a workflow artifact
+#   AND publishes it to the rolling "latest" GitHub Release (asset replaced each successful build).
+# - Push a tag like v1.0.0: creates a named version Release with BloxIt-Setup.exe attached.
 # - Manual runs: Actions tab -> "Build BloxIt for Windows" -> Run workflow.
 
 on:
@@ -63,12 +64,15 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach setup.exe to GitHub Release (on tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Every successful build publishes BloxIt-Setup.exe to Releases:
+      # pushes to main update the rolling "latest" release (asset replaced each run);
+      # pushing a v* tag creates a named version release instead.
+      - name: Publish setup.exe to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'latest' }}
+          name: ${{ startsWith(github.ref, 'refs/tags/v') && format('BloxIt {0}', github.ref_name) || 'BloxIt - latest build' }}
           files: dist/BloxIt-Setup.exe
-          name: BloxIt ${{ github.ref_name }}
           body: |
             Windows setup for BloxIt (Player + Studio in one installer).
 
