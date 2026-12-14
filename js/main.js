@@ -452,9 +452,15 @@
     var el = canvasEl(); if (!el || el._bfBound) return; el._bfBound = true;
     el.addEventListener('pointerdown', function (e) {
       if (mode === 'play') {
-        if (!isTouch && !document.pointerLockElement) { maybeLockPointer(); return; }
-        if (e.button === 2) { e.preventDefault(); setAim(true); return; }
-        if (document.pointerLockElement === el && e.button === 0) {
+        // Right-click aim must work even before pointer lock engages.
+        if (e.button === 2) {
+          e.preventDefault();
+          setAim(true);
+          if (!isTouch && !document.pointerLockElement) maybeLockPointer();
+          return;
+        }
+        if (!isTouch && !document.pointerLockElement && !aiming) { maybeLockPointer(); return; }
+        if (e.button === 0) {
           if (viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()) {
             var receipt = weapon ? weapon.fire() : { recoil: 1 };
             if (receipt) {
@@ -492,6 +498,12 @@
       sc.target.x -= right.x * dx; sc.target.z -= right.z * dx; sc.target.y += dy;
       orbitLast = { x: e.clientX, y: e.clientY };
     }
+  });
+  document.addEventListener('pointerdown', function (e) {
+    // Fallback: aiming/fire must work even if the canvas handler missed the
+    // event (pointer-lock element quirks across browsers).
+    if (mode !== 'play' || e.button !== 2) return;
+    if (BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()) setAim(true);
   });
   document.addEventListener('pointerup', function (e) { orbiting = false; panning = false; if (e && e.button === 2) setAim(false); });
   bindCanvas();
