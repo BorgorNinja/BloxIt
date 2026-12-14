@@ -35,10 +35,23 @@ VM.createRng = function (seed) {
   return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
 };
 VM.FLASH = { duration: 0.13, attack: 0.008, muzzleForward: 0.32, muzzleUp: 0.045, sparks: 9, smoke: 3 };
-VM.WEAPON = { capacity: 15, magOut: 0.45, magIn: 0.55, rack: 0.35 };
+VM.WEAPON = { capacity: 15, magOut: 0.70, magIn: 0.85, rack: 0.65 };
 /* Slide offset is MUZZLE-POSITIVE in both FP (at oz) and TP (gun local +Z
    after the hand-frame flip): rest near body center, recoil = -travel. */
-VM.SLIDE = { restZ: -0.01, travel: 0.075, duration: 0.12 };
+VM.SLIDE = { restZ: -0.01, travel: 0.075, duration: 0.12, backDur: 0.030, returnDur: 0.090,
+             rackBackDur: 0.100, rackDwell: 0.010 };
+VM.SLIDE_RETURN_KEYS = [[0,1.00],[18,0.66],[38,0.30],[55,0.04],[66,-0.04],[76,-0.07],[84,-0.03],[90,0]];
+VM.slideReturnCurve = function (ms) {
+  var ks = VM.SLIDE_RETURN_KEYS, t = clamp(num(ms, 0), 0, 90);
+  for (var i = 0; i < ks.length - 1; i++) {
+    if (t >= ks[i][0] && t <= ks[i+1][0]) {
+      var u = (t - ks[i][0]) / Math.max(0.001, ks[i+1][0] - ks[i][0]);
+      var c = 0.5 - 0.5 * Math.cos(Math.PI * u);
+      return ks[i][1] + (ks[i+1][1] - ks[i][1]) * c;
+    }
+  }
+  return 0;
+};
 VM.ADS = { fov: 52, baseFov: 70, zoom: 0.30, sway: 0.70, shake: 0.60,
            bob: 0.80, blend: 0.12, leftX: 0.00, rightX: 0.0, handUp: -0.10,
            gunRight: -0.05, gunUp: 0.01, gunForward: 0.18, recoilScale: 0.60 };
@@ -60,48 +73,56 @@ VM.flashEnvelope = function (t, duration) {
 };
 
 /* Damped-spring camera shake. Never mutates the underlying aim state. */
+VM.SHAKE = { life: 0.28, omegaPos: 52, omegaRot: 36, omegaFov: 42, zetaPos: 0.60, zetaRot: 0.45, zetaFov: 0.45 };
+VM.adsShakeRot = function (a) { a = clamp(num(a,0),0,1); return 0.30 + 0.70*Math.pow(1-a,2); };
+VM.adsShakePos = function (a) { a = clamp(num(a,0),0,1); return 0.55 + 0.45*(1-a); };
+VM.adsShake = VM.adsShakeRot;
 VM.createShake = function (opts) {
   opts = opts || {};
-  var life = Math.max(0.05, num(opts.life, 0.35));
+  var life = Math.max(0.05, num(opts.life, VM.SHAKE.life));
+  var motion = opts.reducedMotion ? 0.12 : 1;
   var intensity = clamp(num(opts.intensity, 1), 0, 2);
-  var sh = {
-    t: 0, life: life, intensity: intensity, seed: num(opts.seed, 12345) >>> 0,
-    d: new Float32Array(6), v: new Float32Array(6)
-  };
+  var sh = { t: 0, life: life, intensity: intensity, seed: num(opts.seed, 12345) >>> 0,
+             d: new Float32Array(7), v: new Float32Array(7) };
+  var OM = [52,52,52,36,36,36,42], ZE = [.6,.6,.6,.45,.45,.45,.45];
+  var HI = [0.030,0.045,0.015, 0.030,0.034,0.020, 2.2];
+  var LO = [-0.030,-0.015,-0.040, -0.030,-0.012,-0.020, -0.4];
+  var VMAX = [8,8,8, 4,5,4, 160];
+  function clampD(){ for (var i=0;i<7;i++){ if(sh.d[i]>HI[i])sh.d[i]=HI[i]; if(sh.d[i]<LO[i])sh.d[i]=LO[i]; if(!isFinite(sh.d[i]))sh.d[i]=0; } }
   sh.impulse = function (strength) {
-    if (intensity <= 0) return false;
-    var rng = VM.createRng((sh.seed = (Math.imul(sh.seed, 1664525) + 1013904223) >>> 0));
-    var s = clamp(num(strength, 1), 0, 2) * intensity;
-    var amp = [0.022, 0.018, 0.012, 0.014, 0.020, 0.009];
-    for (var i = 0; i < 6; i++) sh.v[i] += (rng() * 2 - 1) * amp[i] * s;
-    sh.v[4] += 0.03 * s; // muzzle climb
-    sh.t = life;
-    return true;
+    var s = clamp(num(strength,1),0,2) * intensity * motion;
+    if (s <= 0) return false;
+    var rng = VM.createRng((sh.seed=(Math.imul(sh.seed,1664525)+1013904223)>>>0));
+    var R = function(){ return rng()*2-1; };
+    sh.v[0] += R()*1.30*s;
+    sh.v[1] += (1.1+rng()*0.7)*s; sh.d[1] += 0.010*s;
+    sh.v[2] -= (0.9+rng()*0.6)*s; sh.d[2] -= 0.012*s;
+    sh.v[3] += R()*1.10*s;
+    sh.v[4] += (0.95+R()*0.30)*s; sh.d[4] += 0.010*s;
+    sh.v[5] += R()*0.90*s;
+    sh.d[6] += 0.9*s; sh.v[6] += 55*s;
+    for (var i=0;i<7;i++) sh.v[i]=clamp(sh.v[i],-VMAX[i],VMAX[i]);
+    clampD(); sh.t = life; return true;
   };
   sh.update = function (dt) {
-    dt = clamp(num(dt, 0), 0, 0.05);
-    if (sh.t <= 0) { sh.d.fill(0); sh.v.fill(0); return sh; }
-    var k = Math.pow(2 * Math.PI / 0.30, 2), c = 2 * 0.9 * Math.sqrt(k);
-    var decay = Math.exp(-dt / 0.10);
-    for (var i = 0; i < 6; i++) {
-      sh.v[i] += (-k * sh.d[i] - c * sh.v[i]) * dt;
-      sh.v[i] *= decay;
-      sh.d[i] += sh.v[i] * dt;
-      if (!isFinite(sh.d[i])) sh.d[i] = 0;
+    dt = clamp(num(dt,0),0,0.05);
+    if (sh.t<=0 || dt<=0) { if(sh.t<=0){sh.d.fill(0);sh.v.fill(0);} return sh; }
+    var n = Math.max(1, Math.min(16, Math.ceil(dt*240))), h = dt/n;
+    for (var q=0;q<n;q++) for (var i=0;i<7;i++) {
+      var k=OM[i]*OM[i], c=2*ZE[i]*OM[i];
+      sh.v[i] += (-k*sh.d[i]-c*sh.v[i])*h; sh.d[i] += sh.v[i]*h;
     }
-    sh.t -= dt;
-    if (sh.t <= 0) { sh.d.fill(0); sh.v.fill(0); }
+    clampD(); sh.t -= dt;
+    if (sh.t<=0){ sh.d.fill(0); sh.v.fill(0); }
     return sh;
   };
   sh.sample = function () {
-    var fade = clamp(sh.t / life, 0, 1) * intensity;
-    var out = { pos: [sh.d[0] * fade, sh.d[1] * fade, sh.d[2] * fade],
-                rot: [sh.d[3] * fade, sh.d[4] * fade, sh.d[5] * fade],
-                fade: fade, active: sh.t > 0 };
-    return out;
+    var fade = sh.t>0 ? clamp(sh.t/0.06,0,1) : 0;
+    var o=[]; for (var i=0;i<7;i++) o[i]=clamp(sh.d[i]*fade, LO[i], HI[i]);
+    return { pos:o.slice(0,3), rot:o.slice(3,6), fov:o[6], fade:fade, active:sh.t>0 };
   };
-  sh.reset = function () { sh.t = 0; sh.d.fill(0); sh.v.fill(0); return sh; };
-  sh.setIntensity = function (v) { intensity = clamp(num(v, 1), 0, 2); return intensity; };
+  sh.reset = function(){ sh.t=0; sh.d.fill(0); sh.v.fill(0); return sh; };
+  sh.setIntensity = function(v){ intensity=clamp(num(v,1),0,2); sh.intensity=intensity; return intensity; };
   return sh;
 };
 
@@ -112,8 +133,14 @@ VM.createWeapon = function (opts) {
   w.state = function () {
     var durations = { magOut: VM.WEAPON.magOut, magIn: VM.WEAPON.magIn, rack: VM.WEAPON.rack };
     var total = w.phase === 'idle' ? 0 : durations[w.phase] || 0;
+    var elapsed = 0;
+    if (w.phase === 'magIn') elapsed = VM.WEAPON.magOut + w.t;
+    else if (w.phase === 'rack') elapsed = VM.WEAPON.magOut + VM.WEAPON.magIn + w.t;
+    else if (w.phase === 'magOut') elapsed = w.t;
+    var whole = VM.WEAPON.magOut + VM.WEAPON.magIn + VM.WEAPON.rack;
     return { phase: w.phase, t: w.t, ammo: w.ammo, capacity: VM.WEAPON.capacity,
              progress: total > 0 ? clamp(w.t / total, 0, 1) : 0,
+             overall: whole > 0 ? clamp(elapsed / whole, 0, 1) : 0,
              reloading: w.phase !== 'idle', canFire: w.phase === 'idle' && w.ammo > 0 };
   };
   w.fire = function () {
@@ -151,7 +178,7 @@ VM.create = function (opts) {
     time: 0, bob: 0, sway: [0, 0], recoil: 0, equipped: !!opts.equipped,
     visible: !!opts.visible, fireTimer: 0, kick: [0, 0, 0],
     reload: null, flash: { t: VM.FLASH.duration, active: false, parts: [], phase: 0 },
-    aim: 0, aiming: false, slideBack: 0,
+    aim: 0, aiming: false, slideBack: 0, slidePhase: 'rest', slideT: 0, _slideX0: 0, _pendingHold: false, _prevReloadPhase: 'idle',
     _seed: num(opts.seed, 0x9e3779b9) >>> 0
   };
   st.update = function (dt, ctx) {
@@ -178,12 +205,54 @@ VM.create = function (opts) {
       if (st.flash.t >= VM.FLASH.duration) { st.flash.active = false; st.flash.parts.length = 0; }
     }
     st.reload = ctx.reload || null;
-    st.slideBack = Math.max(0, st.slideBack - dt / VM.SLIDE.duration);
-    if (st.reload && st.reload.phase === 'rack') st.slideBack = Math.max(st.slideBack, 1 - (st.reload.progress || 0));
+    // Slide state machine: back (30ms easeOutCubic) -> return (90ms cosine
+    // keys with forward overshoot) -> rest; hold-open on empty; rack pull.
+    var relPh = (st.reload && st.reload.phase) || 'idle';
+    if (relPh === 'rack' && st._prevReloadPhase !== 'rack') {
+      if (st.slidePhase === 'hold') { st.slidePhase = 'return'; st.slideT = 0; }
+      else { st.slidePhase = 'rackBack'; st.slideT = 0; st._slideX0 = st.slideBack; }
+    }
+    st._prevReloadPhase = relPh;
+    var guard = 0;
+    while (guard++ < 4) {
+      if (st.slidePhase === 'back') {
+        st.slideT += dt;
+        var u = clamp(st.slideT / VM.SLIDE.backDur, 0, 1);
+        st.slideBack = st._slideX0 + (1 - st._slideX0) * (1 - Math.pow(1-u, 3));
+        if (u >= 1) { st.slideBack = 1;
+          if (st._pendingHold || (st.reload && st.reload.ammo === 0)) st.slidePhase = 'hold';
+          else { st.slidePhase = 'return'; st.slideT = 0; }
+          continue; }
+        break;
+      } else if (st.slidePhase === 'return') {
+        st.slideT += dt;
+        st.slideBack = VM.slideReturnCurve(st.slideT * 1000);
+        if (st.slideT >= VM.SLIDE.returnDur) { st.slideBack = 0; st.slidePhase = 'rest'; st.slideT = 0; }
+        break;
+      } else if (st.slidePhase === 'rackBack') {
+        st.slideT += dt;
+        var u2 = clamp(st.slideT / VM.SLIDE.rackBackDur, 0, 1);
+        var e2 = u2 < 0.5 ? 4*u2*u2*u2 : 1 - Math.pow(-2*u2+2,3)/2;
+        st.slideBack = st._slideX0 + (1 - st._slideX0) * e2;
+        if (u2 >= 1) { st.slideBack = 1; st.slidePhase = 'rackDwell'; st.slideT = 0; continue; }
+        break;
+      } else if (st.slidePhase === 'rackDwell') {
+        st.slideT += dt; st.slideBack = 1;
+        if (st.slideT >= VM.SLIDE.rackDwell) { st.slidePhase = 'return'; st.slideT = 0; continue; }
+        break;
+      } else { // rest / hold
+        if (st.slidePhase === 'hold') st.slideBack = 1;
+        break;
+      }
+    }
     return st;
   };
-  st.fire = function () {
-    st.recoil = 1; st.fireTimer = 0.07; st.slideBack = 1;
+  st.fire = function (fopts) {
+    st.recoil = 1; st.fireTimer = 0.07;
+    if (st.slidePhase !== 'hold') {
+      st.slidePhase = 'back'; st.slideT = 0; st._slideX0 = clamp(st.slideBack, 0, 1);
+      st._pendingHold = !!(fopts && fopts.ammoAfter === 0);
+    }
     var rng = VM.createRng((st._seed = (Math.imul(st._seed, 1664525) + 1013904223) >>> 0));
     st.flash.t = 0; st.flash.active = true;
     st.flash.phase = rng() * Math.PI * 2;
@@ -203,7 +272,7 @@ VM.create = function (opts) {
   st.state = function () {
     return { time: st.time, bob: st.bob, sway: st.sway.slice(), recoil: st.recoil,
              equipped: st.equipped, visible: st.visible, firing: st.fireTimer > 0,
-             aiming: st.aiming, aim: st.aim, slideBack: clamp(st.slideBack, 0, 1) };
+             aiming: st.aiming, aim: st.aim, slideBack: clamp(st.slideBack, -0.07, 1), slidePhase: st.slidePhase, slideHoldOpen: st.slidePhase === 'hold' };
   };
   return st;
 };
@@ -290,7 +359,7 @@ VM.useModel = function (st, asset, R) {
     if (mesh.uv) { soup.uv[i * 2] = mesh.uv[v * 2]; soup.uv[i * 2 + 1] = mesh.uv[v * 2 + 1]; }
   }
   soup.groups = (asset.groups || []).map(function (g) {
-    return { kind: g.kind, start: g.start, count: g.count };
+    return { kind: g.kind, start: g.start, count: g.count, part: g.part || g.name || '' };
   });
   st._gunGeo = soup;
   st._gunTex = Object.create(null);
@@ -305,6 +374,94 @@ VM.useModel = function (st, asset, R) {
   }
   st._gunParts = asset.parts || [];
   return true;
+};
+
+VM.HAND_SCALE = 0.62;
+VM.useHands = function (st, asset, R, opts) {
+  opts = opts || {};
+  if (!st || !asset || !BF.Models || !BF.Models.instantiate || !BF.Models.extractHandSoup) return false;
+  var mesh = BF.Models.instantiate(asset);
+  if (!mesh || !mesh.boneIdx) return false;
+  var hand = BF.Models.extractHandSoup(mesh, asset, opts);
+  if (!hand || (!hand.L.count && !hand.R.count)) return false;
+  var rig = opts.rig || (BF.Rig ? BF.Rig.placeholder() : null);
+  if (!rig) return false;
+  var mapping = BF.Models.boneMapping(rig, asset);
+  mapping.extraRot = Object.create(null);
+  mapping.poseScale = num(opts.poseScale, 1.5);
+  mapping.armCap = num(opts.armCap, 0.9);
+  mapping.poseIndex = mapping.poseIndex || Object.create(null);
+  if (!Object.keys(mapping.poseIndex).length) {
+    for (var c in mapping.canonToIndex) mapping.poseIndex[mapping.canonToIndex[c]] = c;
+  }
+  var B = asset.bones.length;
+  var H = {
+    asset: asset, mapping: mapping, rig: rig,
+    skinMats: new Float32Array(16 * B), globals: new Float32Array(16 * B),
+    texByKind: opts.texByKind || null, sides: {}
+  };
+  ['L', 'R'].forEach(function (side) {
+    var soup = hand[side];
+    if (!soup || !soup.count) return;
+    var geo = { pos: soup.pos, norm: soup.norm, uv: soup.uv, count: soup.count, groups: soup.groups };
+    var handle = R && R.createSkinnedMesh ? R.createSkinnedMesh(geo) : null;
+    H.sides[side] = {
+      soup: soup, geo: geo, handle: handle,
+      outPos: new Float32Array(soup.pos.length), outNorm: new Float32Array(soup.norm.length)
+    };
+  });
+  if (!H.sides.L && !H.sides.R) return false;
+  if (R && BF.Models.loadTextures && !H.texByKind) {
+    BF.Models.loadTextures(R, asset, function (list) {
+      H.texByKind = Object.create(null);
+      (asset.groups || []).forEach(function (g) {
+        H.texByKind[g.kind] = (g.tex >= 0 && list[g.tex]) ? list[g.tex] : null;
+      });
+    });
+  }
+  st._hands = H;
+  return true;
+};
+VM.updateHands = function (R, GLM, st, t, opts) {
+  opts = opts || {};
+  var H = st && st._hands;
+  if (!H || !R || !GLM || !t) return 0;
+  var asset = H.asset, mapping = H.mapping;
+  for (var ck in mapping.extraRot) delete mapping.extraRot[ck];
+  var pose = {};
+  var equipped = st.equipped;
+  if (BF.Models && BF.Models.applyAimPose) BF.Models.applyAimPose(pose, equipped ? 1 : 0);
+  ['L', 'R'].forEach(function (side) {
+    var sd = H.sides[side];
+    if (!sd) return;
+    var curlBase = equipped ? (side === 'R' ? 0.75 : 0.95) : 0.15;
+    var curl = curlBase * (0.55 + 0.45 * num(st.aim, 0)) + 0.15;
+    (sd.soup.fingers || []).forEach(function (f) {
+      var amt = f.role === 'Thumb' ? curl * 0.45 : curl * (f.seg === 1 ? 0.85 : 1.05);
+      mapping.extraRot[f.index] = [0, amt, f.role === 'Thumb' ? 0.25 * curl : 0];
+    });
+  });
+  BF.Models.computeSkinMats(GLM, asset, mapping, pose, H.skinMats, H.globals);
+  var drew = 0;
+  var mat = { texByKind: H.texByKind, texMode: H.texByKind ? 1 : 0, color: [1,1,1], emissive: [0.04,0.04,0.05], opacity: 1 };
+  ['L', 'R'].forEach(function (side) {
+    var sd = H.sides[side];
+    if (!sd) return;
+    var spec = side === 'L' ? t.left : t.right;
+    var handIdx = mapping.canonToIndex[side === 'L' ? 'handL' : 'handR'];
+    if (handIdx === undefined) return;
+    BF.Models.cpuSkin(sd.soup, H.skinMats, sd.outPos, sd.outNorm);
+    if (!st._mTmp) st._mTmp = new Float32Array(16);
+    if (!st._mInv) st._mInv = new Float32Array(16);
+    if (!st._mDelta) st._mDelta = new Float32Array(16);
+    GLM.invert(st._mInv, H.globals.subarray(handIdx * 16, handIdx * 16 + 16));
+    GLM.fromTRS(st._mTmp, spec.position, spec.yaw, spec.pitch, spec.roll, [VM.HAND_SCALE, VM.HAND_SCALE, VM.HAND_SCALE]);
+    GLM.multiply(st._mDelta, st._mTmp, st._mInv);
+    if (sd.handle && R.updateSkinnedMesh) R.updateSkinnedMesh(sd.handle, sd.outPos, sd.outNorm);
+    R.draw(sd.geo, st._mDelta, mat);
+    drew++;
+  });
+  return drew;
 };
 
 /* Draw with the existing raw WebGL1 geometry (no new shaders/textures).
@@ -336,18 +493,28 @@ VM.draw = function (R, GLM, st, camera, opts) {
     p = vadd(p, vscale(basis.forward, oz));
     return { position: p, yaw: spec.yaw, pitch: spec.pitch, roll: spec.roll };
   }
-  part(t.left, [0.13, 0.15, 0.18], VM.SLEEVE);
-  part(at(t.left, 0, -0.09, -0.03), [0.12, 0.14, 0.13], VM.SKIN);
-  part(t.right, [0.13, 0.15, 0.18], VM.SLEEVE);
-  part(at(t.right, 0, -0.04, 0), [0.12, 0.14, 0.13], VM.SKIN);
+  if (st._hands) {
+    drew += VM.updateHands(R, GLM, st, t, {});
+  } else {
+    part(t.left, [0.13, 0.15, 0.18], VM.SLEEVE);
+    part(at(t.left, 0, -0.09, -0.03), [0.12, 0.14, 0.13], VM.SKIN);
+    part(t.right, [0.13, 0.15, 0.18], VM.SLEEVE);
+    part(at(t.right, 0, -0.04, 0), [0.12, 0.14, 0.13], VM.SKIN);
+  }
   if (t.gun) {
     var g = t.gun, c = VM.GUN;
     if (st._gunGeo) {
       // Imported 9mm GLB: baked scale/orientation, one draw per material
       // group so base-color textures and factors both work.
-      var sb = clamp(num(st.slideBack, 0), 0, 1);
-      var gpos = sb > 0 ? vadd(g.position, vscale(basis.forward, -VM.SLIDE.travel * sb)) : g.position;
-      GLM.fromTRS(m, gpos, g.yaw, g.pitch, g.roll, [1, 1, 1]);
+      var sb = clamp(num(st.slideBack, -0.07), -0.07, 1);
+      var mFrame = st._mFrame || (st._mFrame = new Float32Array(16));
+      var mSlide = st._mSlide || (st._mSlide = new Float32Array(16));
+      function slidePos() {
+        return sb > 0 ? vadd(g.position, vscale(basis.forward, -VM.SLIDE.travel * sb)) : g.position;
+      }
+      function slidePitch() { return g.pitch + 0.03 * clamp(sb, 0, 1); }
+      GLM.fromTRS(mFrame, g.position, g.yaw, g.pitch, g.roll, [1, 1, 1]);
+      GLM.fromTRS(mSlide, slidePos(), g.yaw, slidePitch(), g.roll, [1, 1, 1]);
       var gm = st._gunGeo.groups || [];
       for (var gi = 0; gi < gm.length; gi++) {
         var gg = gm[gi], info = (st._gunGroups && st._gunGroups[gi]) || {};
@@ -355,7 +522,8 @@ VM.draw = function (R, GLM, st, camera, opts) {
         var mat = tex
           ? { texByKind: st._gunTex, texMode: 1, color: info.color || [1,1,1], emissive: [0.02,0.02,0.02], opacity: 1 }
           : { texMode: 0, color: info.color || [0.20,0.21,0.24], emissive: [0.02,0.02,0.02], opacity: info.opacity === undefined ? 1 : info.opacity };
-        R.draw(st._gunGeo, m, mat);
+        var isSlide = /slide/i.test(gg.part || '');
+        R.draw(st._gunGeo, isSlide ? mSlide : mFrame, mat);
         drew++;
       }
     }
@@ -387,7 +555,12 @@ VM.draw = function (R, GLM, st, camera, opts) {
         drew++;
       }
       var sc = env.scale;
-      flashPart(muzzle, [0.13 * sc, 0.13 * sc, 0.13 * sc], [1.0, 0.95, 0.72], env.alpha);
+      var sph = R.geoSphere ? R.geoSphere(12) : box;
+      GLM.fromTRS(m, vadd(muzzle.position, vscale(basis.forward, 0.08 * sc)), g.yaw, g.pitch, 0,
+        [0.28 * sc, 0.25 * sc, 0.36 * sc]);
+      R.draw(sph, m, { color: [0,0,0], emissive: [1.15, 0.52, 0.14], opacity: env.alpha * 0.55 });
+      drew++;
+      flashPart(muzzle, [0.17 * sc, 0.16 * sc, 0.22 * sc], [1.85, 1.6, 1.1], env.alpha);
       var spin = st.flash.phase + env.t01 * 2.2;
       for (var spike = 0; spike < 3; spike++) {
         var roll = spin + spike * 1.047;
@@ -399,7 +572,7 @@ VM.draw = function (R, GLM, st, camera, opts) {
         if (p.smoke) continue;
         var d = 0.08 + p.r * 0.30 * env.t01;
         var off = vadd(vscale(basis.right, Math.cos(p.a) * d), vscale(basis.up, Math.sin(p.a) * d));
-        flashPart({ position: vadd(muzzle.position, vscale(basis.forward, d * 0.4)),
+        flashPart({ position: vadd(vadd(muzzle.position, off), vscale(basis.forward, d * 0.4)),
                     yaw: g.yaw, pitch: g.pitch, roll: p.roll * 3 },
           [0.025 * (1 - env.t01), 0.025 * (1 - env.t01), p.len * sc],
           [1.0, 0.55 + p.tint * 0.35, 0.15 + p.tint * 0.4], env.alpha * (1 - env.t01 * 0.5));
@@ -414,6 +587,21 @@ VM.draw = function (R, GLM, st, camera, opts) {
           [0.06 + env.t01 * 0.12, 0.06 + env.t01 * 0.12, 0.06 + env.t01 * 0.12]);
         R.draw(box, m, { color: [0.35, 0.35, 0.38], emissive: [0.03, 0.03, 0.03], opacity: 0.2 * env.smoke });
         drew++;
+      }
+      // Screen wash: brief full-screen additive quad (flash lighting).
+      if (env.t01 < 0.42 && R.geoQuad) {
+        var wash = Math.max(0, 1 - env.t01 * 2.4) * Math.min(1, st.flash.t / 0.004);
+        if (wash > 0.01) {
+          var fovR = (camera.fovDeg || 70) * Math.PI / 180;
+          var Hh = 2 * 1.15 * Math.tan(fovR / 2) * 1.08;
+          var asp = (R.width && R.height) ? R.width / R.height : 16 / 9;
+          R.setDepthTest(false);
+          GLM.fromTRS(m, vadd([camera.x, camera.y, camera.z], vscale(basis.forward, 1.15)),
+            camera.yaw, camera.pitch, 0, [Hh * asp, Hh, 1]);
+          R.draw(R.geoQuad(), m, { color: [0,0,0], emissive: [1.0, 0.62, 0.28], opacity: 0.16 * wash });
+          drew++;
+          R.setDepthTest(true);
+        }
       }
       if (R.setAdditiveBlend) R.setAdditiveBlend(false);
       R.setDepthWrite(true);

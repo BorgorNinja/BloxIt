@@ -568,6 +568,8 @@ Platformer.build = function (gameOrParent, opts) {
     { anchored: true, canCollide: false, transparency: 1 });
   part(root, 'Weapon_Slide', [0, -30, 0], [0.10, 0.05, 0.26], [72, 74, 84],
     { material: 'Metal', anchored: true, canCollide: false, transparency: 1 });
+  part(root, 'Weapon_Mag', [0, -30, 0], [0.07, 0.16, 0.09], [35, 25, 22],
+    { anchored: true, canCollide: false, transparency: 1 });
   // HUD
   if (sg) {
     var gui = addInst('ScreenGui', sg, 'PlatformerGui');

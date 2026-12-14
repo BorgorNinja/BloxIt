@@ -37,13 +37,10 @@ function rotMat(yaw, pitch, roll) {
   var cy = Math.cos(yaw), sy = Math.sin(yaw);
   var cx = Math.cos(pitch), sx = Math.sin(pitch);
   var cz = Math.cos(roll), sz = Math.sin(roll);
-  // Rz
-  var z0 = [cz, -sz, 0], z1 = [sz, cz, 0], z2 = [0, 0, 1];
-  // Rx
-  function rx(r) { return [r[0], cx * r[1] - sx * r[2], sx * r[1] + cx * r[2]]; }
-  // Ry
-  function ry(r) { return [cy * r[0] + sy * r[2], r[1], -sy * r[0] + cy * r[2]]; }
-  return [ry(rx(z0)), ry(rx(z1)), ry(rx(z2))];
+  // Row-major Ry*Rx*Rz (matches core.js rotateVec and gl.js fromTRS).
+  return [[ cy*cz + sy*sx*sz, -cy*sz + sy*sx*cz,  sy*cx],
+          [ cx*sz,             cx*cz,            -sx   ],
+          [-sy*cz + cy*sx*sz,  sy*sz + cy*sx*cz,  cy*cx]];
 }
 function matMul(A, B) {
   var out = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
@@ -174,9 +171,15 @@ var PLACEHOLDER_LITERAL = (function () {
     } },
     idle: { loop: true, duration: 2.0, fps: 30, tracks: {
       spine: track([{ t: 0, r: [0, 0, 0], p: [0, 0, 0] }, { t: 1, r: [0, 0.03, 0], p: [0, 0.04, 0] }, { t: 2, r: [0, 0, 0], p: [0, 0, 0] }]),
-      head: track([{ t: 0, r: [0, 0, 0] }, { t: 1, r: [0.08, 0, 0.02] }, { t: 2, r: [0, 0, 0] }]),
-      earL: track([{ t: 0, r: [0, 0, 0] }, { t: 0.5, r: [0, 0, 0.12] }, { t: 1, r: [0, 0, -0.08] }, { t: 2, r: [0, 0, 0] }]),
-      tail1: track([{ t: 0, r: [0, 0, 0] }, { t: 1, r: [0.2, 0, 0] }, { t: 2, r: [0, 0, 0] }])
+      chest: track([{ t: 0, r: [0, 0, 0], p: [0, 0, 0], s: [1, 1, 1] }, { t: 1, r: [0, 0.015, 0], p: [0, 0.015, 0.01], s: [1.03, 1.015, 1.05] }, { t: 2, r: [0, 0, 0], p: [0, 0, 0], s: [1, 1, 1] }]),
+      head: track([{ t: 0, r: [0, 0, 0] }, { t: 0.7, r: [-0.06, 0.04, 0.01] }, { t: 1.4, r: [0.05, 0.08, 0.02] }, { t: 2, r: [0, 0, 0] }]),
+      earL: track([{ t: 0, r: [0, 0, 0] }, { t: 0.45, r: [0, 0, 0.02] }, { t: 0.55, r: [0, 0, 0.14] }, { t: 0.7, r: [0, 0, 0] }, { t: 2, r: [0, 0, 0] }]),
+      earR: track([{ t: 0, r: [0, 0, 0] }, { t: 1.3, r: [0, 0, -0.02] }, { t: 1.42, r: [0, 0, -0.14] }, { t: 1.58, r: [0, 0, 0] }, { t: 2, r: [0, 0, 0] }]),
+      upperArmL: track([{ t: 0, r: [0, 0, 0] }, { t: 1, r: [0, 0, 0.05] }, { t: 2, r: [0, 0, 0] }]),
+      upperArmR: track([{ t: 0, r: [0, 0, 0] }, { t: 1, r: [0, 0, -0.05] }, { t: 2, r: [0, 0, 0] }]),
+      tail1: track([{ t: 0, r: [0, 0, 0] }, { t: 1, r: [0.2, 0, 0] }, { t: 2, r: [0, 0, 0] }]),
+      tail2: track([{ t: 0, r: [0, 0, 0] }, { t: 1.15, r: [0.16, 0, 0] }, { t: 2, r: [0, 0, 0] }]),
+      hairBack: track([{ t: 0, r: [0, 0.02, 0] }, { t: 1.08, r: [0, -0.06, 0] }, { t: 2, r: [0, 0.02, 0] }])
     } },
     walk: { loop: true, duration: 0.6, fps: 30, beats: 2, tracks: {
       // Lady-like: short, contained stride; knees drawn together; arms

@@ -81,6 +81,29 @@
   var viewModel = BF.ViewModel && BF.ViewModel.create ? BF.ViewModel.create({ visible: false }) : null;
   var weapon = BF.ViewModel && BF.ViewModel.createWeapon ? BF.ViewModel.createWeapon() : null;
   var shake = BF.ViewModel && BF.ViewModel.createShake ? BF.ViewModel.createShake({ intensity: 1 }) : null;
+  var ejecta = BF.Ejecta && BF.Ejecta.create ? BF.Ejecta.create({}) : null;
+  var _lastReloadPhase = 'idle';
+  function gunSound(name) {
+    try { if (BF.Audio && BF.Audio.unlock) BF.Audio.unlock(); if (BF.Audio && BF.Audio.play) BF.Audio.play(name); }
+    catch (e) {}
+  }
+  function spawnEjecta() {
+    if (!ejecta || !viewModel || !renderer.camera) return;
+    try {
+      var camObj = renderer.camera;
+      var basis = BF.ViewModel.cameraBasis(cam.yaw, cam.pitch);
+      var t = BF.ViewModel.transforms(viewModel, {
+        x: camObj.position.x, y: camObj.position.y, z: camObj.position.z, yaw: cam.yaw, pitch: cam.pitch
+      }, {});
+      var frame = t.gun ? {
+        origin: t.gun.position, right: basis.right, up: basis.up, forward: basis.forward
+      } : null;
+      if (frame) {
+        var lv = localRec && localRec.state && localRec.state.velocity;
+        ejecta.spawnShot(frame, lv ? [lv.x || 0, lv.y || 0, lv.z || 0] : [0, 0, 0]);
+      }
+    } catch (e) {}
+  }
   if (renderer.studioCam) {
     renderer.studioCam.target = new BF.Vector3(0, 2, 0);
     renderer.studioCam.yaw = 0.7; renderer.studioCam.pitch = 0.45; renderer.studioCam.dist = 40;
@@ -195,8 +218,10 @@
     fireGun: function () {
       if (!viewModel || !BF.Platformer || !BF.Platformer.hasGun || !BF.Platformer.hasGun()) return false;
       var receipt = weapon ? weapon.fire() : { recoil: 1 };
-      if (!receipt) return false;
-      viewModel.fire();
+      if (!receipt) { gunSound('dry_fire'); return false; }
+      viewModel.fire({ ammoAfter: weapon ? weapon.state().ammo : 14 });
+      gunSound('pistol_shot');
+      spawnEjecta();
       if (shake) shake.impulse(receipt.recoil);
       return true;
     },
@@ -311,6 +336,7 @@
       if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
       if (weapon) weapon.reset();
       if (shake) shake.reset();
+      if (ejecta) ejecta.clear();
       weaponParts = null; aimBlend = 0; setAim(false);
       if (BF.Scripts && BF.Scripts.init) BF.Scripts.init({ game: game, onOutput: function (lvl, msg, src) { output(lvl === 'print' ? 'print' : lvl, msg, src); } });
       server = new BF.Network.Server(game);
@@ -348,6 +374,7 @@
     if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
     if (weapon) weapon.reset();
     if (shake) shake.reset();
+    if (ejecta) ejecta.clear();
     weaponParts = null; aimBlend = 0; setAim(false);
     // Park weapon parts so they don't freeze visibly in Studio after a stop.
     var wp0 = findWeaponParts();
@@ -385,7 +412,7 @@
         output('info', on ? 'Pistol equipped — V first person, click to fire, R reload' : 'Pistol holstered');
       }
       if (e.code === 'KeyR' && !isTyping() && weapon && weapon.reload) {
-        e.preventDefault(); weapon.reload();
+        e.preventDefault(); if (weapon.reload()) gunSound('mag_out');
       }
       if (e.code === 'Space') e.preventDefault();
     }
@@ -431,7 +458,9 @@
           if (viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()) {
             var receipt = weapon ? weapon.fire() : { recoil: 1 };
             if (receipt) {
-              viewModel.fire();
+              viewModel.fire({ ammoAfter: weapon ? weapon.state().ammo : 14 });
+              gunSound('pistol_shot');
+              spawnEjecta();
               if (shake) shake.impulse(receipt.recoil);
             }
           }
@@ -649,12 +678,13 @@
   var HAND_RADIUS = 0.12;
   var weaponParts = null;
   function findWeaponParts() {
-    if (weaponParts && weaponParts.gun && weaponParts.grip && weaponParts.slide) return weaponParts;
-    var found = { gun: null, grip: null, slide: null }, all = getParts();
+    if (weaponParts && weaponParts.gun && weaponParts.grip && weaponParts.slide && weaponParts.mag) return weaponParts;
+    var found = { gun: null, grip: null, slide: null, mag: null }, all = getParts();
     for (var i = 0; i < all.length; i++) {
       if (all[i].Name === 'Weapon_Pistol') found.gun = all[i];
       else if (all[i].Name === 'Weapon_Grip') found.grip = all[i];
       else if (all[i].Name === 'Weapon_Slide') found.slide = all[i];
+      else if (all[i].Name === 'Weapon_Mag') found.mag = all[i];
     }
     weaponParts = found;
     return found;
@@ -665,46 +695,29 @@
       BF.Platformer.hasGun() && localRec && localRec.humanoid && localRec.humanoid.Health > 0;
     var hand = carrying && rig && rig.handWorld ? rig.handWorld('handR') : null;
     if (!hand) {
-      [w.gun, w.grip, w.slide].forEach(function (p) {
+      [w.gun, w.grip, w.slide, w.mag].forEach(function (p) {
         if (!p) return;
         if (p.Transparency !== 1) p.Transparency = 1;
         if (p.Position && p.Position.y !== -30) p.Position = new BF.Vector3(0, -30, 0);
       });
       return;
     }
-    // The hand bone frame is heavily rolled (palm sideways): using it
-    // verbatim puts the gun's "up" pointing down. Flip X-rotation by π so
-    // gun muzzles forward (-Z), gun up is world up, and the grip drops
-    // into the palm. Axes come from the rendered hand matrix.
+    // Frame B orientation: gun Look (-Z local) = character forward, gun Up =
+    // world up. Position from the ACTUAL palm (PMX bind wrist->palm offset),
+    // so the grip centre sits inside her hand instead of floating 0.34 away.
     var o = GUN_OFFSET;
-    var hp = hand.position;
-    var gx, gyv, gz;
-    if (hand.axes) {
-      gx = hand.axes.x;
-      gyv = [-hand.axes.y[0], -hand.axes.y[1], -hand.axes.y[2]];
-      gz = [-hand.axes.z[0], -hand.axes.z[1], -hand.axes.z[2]];
-    } else {
-      return;
-    }
-    function ax(axs, s) { return [axs[0] * s, axs[1] * s, axs[2] * s]; }
-    function add3(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
-    function combine(base, terms) {
-      var p = base.slice();
-      for (var ti = 0; ti < terms.length; ti++) {
-        var t = terms[ti], d = ax(t[0], t[1]);
-        p = add3(p, d);
-      }
-      return p;
-    }
-    // Gun center: slightly up (gun +Y) and forward (gun -Z) from the wrist,
-    // so the grip sits inside the palm instead of below it.
-    var gpArr = combine(hp, [[gyv, 0.06], [gz, -0.08 + o.up * 0.0]]);
-    var Rm = [[gx[0], gyv[0], gz[0]], [gx[1], gyv[1], gz[1]], [gx[2], gyv[2], gz[2]]];
-    var ge = (BF.Rig && BF.Rig.eulerFromRotation) ? BF.Rig.eulerFromRotation(Rm) : [hand.yaw, hand.pitch, hand.roll];
-    var gy2 = ge[0] + o.yaw, gpi = ge[1] + o.pitch - cam.pitch * aimBlend, gr = ge[2] + o.roll;
-    var gp = new BF.Vector3(gpArr[0], gpArr[1], gpArr[2]);
-    var gripArr = combine(gpArr, [[gyv, -0.11], [gz, 0.07]]);
-    var gripP = new BF.Vector3(gripArr[0], gripArr[1], gripArr[2]);
+    var charYaw = (rig.group && rig.group.rotation) ? num2(rig.group.rotation.y, hand.yaw) : hand.yaw;
+    var gy2 = charYaw + Math.PI + o.yaw;
+    var gpi = o.pitch - cam.pitch * aimBlend;
+    var gr = o.roll;
+    var handCF = new BF.CFrame(new BF.Vector3(hand.position[0], hand.position[1], hand.position[2]),
+      hand.yaw, hand.pitch, hand.roll);
+    var palm = handCF.PointToWorldSpace(new BF.Vector3(0.04, -0.06, -0.01));
+    var gunCF0 = new BF.CFrame(new BF.Vector3(0, 0, 0), gy2, gpi, gr);
+    var gripLocal = new BF.Vector3(0, -0.11, 0.07);
+    var gripRot = gunCF0.VectorToWorldSpace(gripLocal);
+    var gp = new BF.Vector3(palm.x - gripRot.x, palm.y - gripRot.y, palm.z - gripRot.z);
+    var gunCF = new BF.CFrame(gp, gy2, gpi, gr);
     function place(p, v) {
       if (!p) return;
       p.Position = v;
@@ -713,10 +726,29 @@
       p.Transparency = 0;
     }
     place(w.gun, gp);
-    place(w.grip, gripP);
+    place(w.grip, palm);
     var sb = (viewModel && viewModel.state) ? num2(viewModel.state().slideBack, 0) : 0;
-    var slideArr = combine(gpArr, [[gyv, 0.045], [gz, SLIDE.restZ + SLIDE.travel * sb]]);
-    place(w.slide, new BF.Vector3(slideArr[0], slideArr[1], slideArr[2]));
+    // SLIDE offsets are muzzle-positive; gun local -Z is the muzzle here.
+    var slideP = gunCF.PointToWorldSpace(new BF.Vector3(0, 0.045, -SLIDE.restZ + SLIDE.travel * sb));
+    place(w.slide, slideP);
+    // Magazine: seated in grip; drops during magOut, rises during magIn.
+    var rs = weapon ? weapon.state() : null;
+    var magDrop = 0, magVisible = true;
+    if (rs && rs.reloading) {
+      if (rs.phase === 'magOut') magDrop = (rs.progress || 0) * 0.30;
+      else if (rs.phase === 'magIn') magDrop = (1 - (rs.progress || 0)) * 0.30;
+      if (rs.phase === 'magOut' && rs.progress > 0.6) magVisible = false;
+      if (rs.phase === 'magIn' && rs.progress < 0.3) magVisible = false;
+    }
+    if (w.mag) {
+      if (magVisible) {
+        var magP = gunCF.PointToWorldSpace(new BF.Vector3(0, -0.20 - magDrop, 0.02));
+        place(w.mag, magP);
+      } else {
+        w.mag.Transparency = 1;
+        w.mag.Position = new BF.Vector3(0, -30, 0);
+      }
+    }
   }
   function num2(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
   function syncRigs(frameDt) {
@@ -759,6 +791,8 @@
       // weapon from the rendered hand bone (no second/floating skeleton).
       if (rec === localRec && rig.setAimPose)
         rig.setAimPose(!!(BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()));
+      if (rec === localRec && rig.setReloadPose)
+        rig.setReloadPose(weapon && BF.Platformer.hasGun() ? weapon.state() : null);
       if (rig._skinned && rig.step) rig.step(frameDt);
       if (rec === localRec) updateHeldGun(rig, dead);
     });
@@ -814,6 +848,22 @@
         var lv = localRec && localRec.state && localRec.state.velocity;
         var hs2 = lv ? Math.sqrt((lv.x || 0) * (lv.x || 0) + (lv.z || 0) * (lv.z || 0)) : 0;
         if (weapon) weapon.update(Math.min(0.05, frameMs / 1000));
+        if (weapon && ejecta) {
+          var wph = weapon.state().phase;
+          if (wph !== _lastReloadPhase) {
+            if (wph === 'magIn') gunSound('mag_in');
+            if (wph === 'rack') gunSound('slide_rack');
+            _lastReloadPhase = wph;
+          }
+          ejecta.step(Math.min(0.05, frameMs / 1000), {
+            groundAt: function (x, z, fromY, depth) {
+              var hit = BF.Physics && BF.Physics.findGround
+                ? BF.Physics.findGround(new BF.Vector3(x, fromY, z), getParts(), depth, { sizeY: 0.2 }) : null;
+              return hit === null || hit === undefined ? null : fromY - hit;
+            }
+          });
+          renderer._ejecta = ejecta;
+        }
         viewModel.update(Math.min(0.05, frameMs / 1000), {
           speed: hs2, jumping: !!(localRec && localRec.state && !localRec.state.grounded),
           yawVel: lookVel[0], pitchVel: lookVel[1],
@@ -954,6 +1004,10 @@
     try {
       BF.Models.injectAsset('assets/models/mambo.js', function () {
         if (BF.Platformer && BF.Platformer.syncRigVisibility) BF.Platformer.syncRigVisibility(game);
+        if (viewModel && BF.ViewModel.useHands && BF.Models.Mambo && renderer._gl) {
+          try { BF.ViewModel.useHands(viewModel, BF.Models.Mambo, renderer._gl, {}); }
+          catch (e) {}
+        }
       });
       // Local CC BY 4.0 9mm pistol GLB asset (gitignored). Fallback = boxes.
       BF.Models.injectAsset('assets/models/pistol.js', function () {

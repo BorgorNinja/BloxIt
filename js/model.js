@@ -23,7 +23,47 @@ Models.VERSION = 'bloxit-model-1';
 Models.AIM_BLEND = 0.15;
 Models.AIM_POSE = {
   upperArmR: [-0.60, 0.33, 0.60], lowerArmR: [-0.58, 0.41, 0.60], handR: [0.33, 0.60, 0.00],
-  upperArmL: [0.60, -0.60, 0.25], lowerArmL: [0.60, -0.35, -0.13], handL: [0.00, 0.02, 0.02]
+  upperArmL: [0.60, -0.60, 0.25], lowerArmL: [0.60, -0.35, -0.13], handL: [0.59, -0.05, -0.05]
+};
+/* Reload performance overlay (canonical pose space, pre-scale).
+   Keyed by overall reload progress 0..1 (magOut .70s, magIn .85s, rack .65s
+   of 2.20s). Endpoints equal AIM_POSE for a seamless exit. */
+Models.RELOAD_KEYS = [
+  { o: 0.00, upperArmR: [-0.60,0.33,0.60], lowerArmR: [-0.58,0.41,0.60], handR: [0.33,0.60,0.00],
+    upperArmL: [0.60,-0.60,0.25], lowerArmL: [0.60,-0.35,-0.13], handL: [0.59,-0.05,-0.05] },
+  { o: 0.10, upperArmR: [-0.55,0.28,0.55], lowerArmR: [-0.53,0.36,0.55], handR: [0.28,0.48,-0.08],
+    upperArmL: [0.52,-0.42,0.30], lowerArmL: [0.52,-0.30,-0.05], handL: [-0.15,-0.10,0.10] },
+  { o: 0.25, upperArmR: [-0.50,0.22,0.48], lowerArmR: [-0.48,0.32,0.50], handR: [0.24,0.36,-0.15],
+    upperArmL: [0.38,-0.18,0.38], lowerArmL: [0.30,-0.12,0.05], handL: [-0.10,-0.25,0.18] },
+  { o: 0.40, upperArmR: [-0.50,0.22,0.48], lowerArmR: [-0.48,0.32,0.50], handR: [0.24,0.36,-0.15],
+    upperArmL: [0.42,-0.25,0.35], lowerArmL: [0.36,-0.20,0.02], handL: [-0.05,-0.05,0.12] },
+  { o: 0.55, upperArmR: [-0.52,0.25,0.51], lowerArmR: [-0.50,0.34,0.52], handR: [0.26,0.40,-0.12],
+    upperArmL: [0.54,-0.48,0.28], lowerArmL: [0.55,-0.32,-0.08], handL: [-0.12,0.08,0.05] },
+  { o: 0.705, upperArmR: [-0.55,0.28,0.55], lowerArmR: [-0.53,0.36,0.55], handR: [0.28,0.48,-0.08],
+    upperArmL: [0.55,-0.50,0.27], lowerArmL: [0.56,-0.35,-0.10], handL: [-0.15,0.12,0.02] },
+  { o: 0.80, upperArmR: [-0.56,0.28,0.54], lowerArmR: [-0.54,0.37,0.55], handR: [0.29,0.47,-0.06],
+    upperArmL: [0.48,-0.60,0.22], lowerArmL: [0.42,-0.52,-0.20], handL: [-0.20,-0.30,-0.15] },
+  { o: 0.90, upperArmR: [-0.58,0.31,0.58], lowerArmR: [-0.56,0.39,0.58], handR: [0.31,0.54,-0.02],
+    upperArmL: [0.52,-0.52,0.24], lowerArmL: [0.50,-0.42,-0.15], handL: [-0.18,-0.18,-0.08] },
+  { o: 1.00, upperArmR: [-0.60,0.33,0.60], lowerArmR: [-0.58,0.41,0.60], handR: [0.33,0.60,0.00],
+    upperArmL: [0.60,-0.60,0.25], lowerArmL: [0.60,-0.35,-0.13], handL: [0.59,-0.05,-0.05] }
+];
+Models.applyReloadPose = function (pose, overall, w) {
+  w = clamp(num(w, 0), 0, 1);
+  if (w <= 0) return pose;
+  var ks = Models.RELOAD_KEYS, o = clamp(num(overall, 0), 0, 1);
+  var i = 0;
+  while (i < ks.length - 2 && ks[i + 1].o <= o) i++;
+  var a = ks[i], b = ks[i + 1], span = Math.max(0.001, b.o - a.o);
+  var u = clamp((o - a.o) / span, 0, 1);
+  ['upperArmR','lowerArmR','handR','upperArmL','lowerArmL','handL'].forEach(function (k) {
+    var bp = pose[k] || (pose[k] = { r: [0,0,0], p: [0,0,0], s: [1,1,1] });
+    var r = bp.r || [0,0,0];
+    bp.r = [r[0] + ((a[k][0] + (b[k][0]-a[k][0])*u) - r[0]) * w,
+            r[1] + ((a[k][1] + (b[k][1]-a[k][1])*u) - r[1]) * w,
+            r[2] + ((a[k][2] + (b[k][2]-a[k][2])*u) - r[2]) * w];
+  });
+  return pose;
 };
 Models.applyAimPose = function (pose, w) {
   w = clamp(num(w, 0), 0, 1);
@@ -182,6 +222,108 @@ Models.buildUVDriver = function (asset, mesh, soup) {
   return { apply: apply, base: base, out: out };
 };
 
+/* Extract just the hand meshes (MMD Hand_/Index/Middle/Thumb skins) into a
+   small soup for the first-person viewmodel. All-3 rule: a triangle is
+   kept only if every vertex's side-weight sum > minHandWeight. */
+Models.extractHandSoup = function (mesh, asset, opts) {
+  opts = opts || {};
+  if (!mesh || !mesh.boneIdx || !mesh.weight || !asset || !asset.bones) return null;
+  var minW = num(opts.minHandWeight, 0.5);
+  var includeForearm = opts.includeForearm !== false;
+  var bones = asset.bones;
+  function sideSet(side) {
+    var set = Object.create(null), fingers = [];
+    for (var i = 0; i < bones.length; i++) {
+      var en = String(bones[i].en || bones[i].name || '');
+      if (/Hand_Attach/.test(en)) continue;
+      var m = /^(Hand|Forearm|Index|Middle|Thumb|Ring|Pinky)(?:_(\d+))?_([LR])$/.exec(en);
+      if (!m || m[3] !== side) continue;
+      if (m[1] === 'Forearm') { if (includeForearm) set[i] = true; continue; }
+      set[i] = true;
+      if (m[1] !== 'Hand') fingers.push({ index: i, seg: parseInt(m[2] || '1', 10), role: m[1] });
+    }
+    return { set: set, fingers: fingers };
+  }
+  function build(side) {
+    var ss = sideSet(side), sel = Object.create(null);
+    var V = mesh.vertexCount;
+    var thresh = opts.minHandWeight !== undefined ? minW : 0.75;
+    for (var v = 0; v < V; v++) {
+      var sum = 0, best = 0, bestBone = -1, outside = 0;
+      for (var k = 0; k < 4; k++) {
+        var bw = mesh.weight[v * 4 + k] / 255, bb = mesh.boneIdx[v * 4 + k];
+        if (bw > best) { best = bw; bestBone = bb; }
+        if (ss.set[bb]) sum += bw; else outside += bw;
+      }
+      // Dominant bone must be a hand/forearm bone and outside weight ~0:
+      // mixed verts stretch into ribbons under the hand-local delta.
+      if (sum > thresh && ss.set[bestBone] && outside < 0.05) sel[v] = true;
+    }
+    var keptIdx = [], remap = Object.create(null), boundary = 0;
+    var groupOf = [];
+    for (var t = 0; t < mesh.idx.length; t += 3) {
+      var a = mesh.idx[t], b = mesh.idx[t+1], c = mesh.idx[t+2];
+      var na = sel[a] ? 1 : 0, nb = sel[b] ? 1 : 0, nc = sel[c] ? 1 : 0;
+      if (na + nb + nc === 3) {
+        [a, b, c].forEach(function (vv) { if (remap[vv] === undefined) remap[vv] = Object.keys(remap).length; });
+        keptIdx.push(a, b, c);
+        groupOf.push(t);
+      } else if (na + nb + nc > 0) boundary++;
+    }
+    // Group ranges by original material group membership (index offsets).
+    var groups = [], curKind = null, curStart = 0;
+    (asset.groups || []).forEach(function () {});
+    // Recompute per-vertex group by index ranges of original asset.
+    function groupAt(origIndexPos) {
+      for (var gi = 0; gi < (asset.groups || []).length; gi++) {
+        var g = asset.groups[gi];
+        if (origIndexPos >= g.start && origIndexPos < g.start + g.count) return g.kind;
+      }
+      return '0';
+    }
+    var pos = [], norm = [], uv = [], bi = [], w = [], remapped = [];
+    var verts = Object.keys(remap).map(Number).sort(function (x, y) { return remap[x] - remap[y]; });
+    verts.forEach(function (vv) {
+      pos.push(mesh.pos[vv*3], mesh.pos[vv*3+1], mesh.pos[vv*3+2]);
+      norm.push(mesh.norm[vv*3], mesh.norm[vv*3+1], mesh.norm[vv*3+2]);
+      uv.push(mesh.uv ? mesh.uv[vv*2] : 0, mesh.uv ? mesh.uv[vv*2+1] : 0);
+      for (var kk = 0; kk < 4; kk++) { bi.push(mesh.boneIdx[vv*4+kk]); w.push(mesh.weight[vv*4+kk]); }
+    });
+    for (var t2 = 0; t2 < keptIdx.length; t2++) remapped.push(remap[keptIdx[t2]]);
+    // Build contiguous groups in kept order.
+    var groupsOut = [], gCur = null, gStart = 0;
+    for (var o = 0; o < keptIdx.length; o += 3) {
+      var kind = groupAt(groupOf[o/3] * 3);
+      if (kind !== gCur) {
+        if (gCur !== null) groupsOut.push({ kind: gCur, start: gStart, count: o - gStart });
+        else if (o === 0) { gCur = kind; gStart = 0; }
+        if (gCur !== null && kind !== gCur) { /* handled below */ }
+        if (o > 0) { gCur = kind; gStart = o; } else gCur = kind;
+      }
+      if (o === 0) gCur = kind;
+    }
+    if (keptIdx.length) groupsOut.push({ kind: gCur || '0', start: gStart, count: keptIdx.length - gStart });
+    // Expand to triangle soup (cpuSkin expects per-corner vertices).
+    var ePos = [], eNorm = [], eUv = [], eBi = [], eW = [];
+    for (var ei = 0; ei < remapped.length; ei++) {
+      var src = verts[remapped[ei]];
+      ePos.push(mesh.pos[src*3], mesh.pos[src*3+1], mesh.pos[src*3+2]);
+      eNorm.push(mesh.norm[src*3], mesh.norm[src*3+1], mesh.norm[src*3+2]);
+      eUv.push(mesh.uv ? mesh.uv[src*2] : 0, mesh.uv ? mesh.uv[src*2+1] : 0);
+      for (var ek = 0; ek < 4; ek++) { eBi.push(mesh.boneIdx[src*4+ek]); eW.push(mesh.weight[src*4+ek]); }
+    }
+    return {
+      pos: new Float32Array(ePos), norm: new Float32Array(eNorm), uv: new Float32Array(eUv),
+      boneIdx: new Uint16Array(eBi), weight: new Uint8Array(eW),
+      idx: new Uint16Array(remapped), count: keptIdx.length,
+      groups: groupsOut, fingers: ss.fingers, boundaryTris: boundary, side: side,
+      vertexCount: verts.length
+    };
+  }
+  var L = build('L'), Rp = build('R');
+  return { L: L, R: Rp, stats: { L: L.count / 3, R: Rp.count / 3 } };
+};
+
 /* ------------------------------------------------------- FK + LBS maths */
 /* Compose a Float32Array(16*B) of skin matrices in character-local space.
    `pose` is a BF.Rig pose keyed by canonical bone names. */
@@ -217,7 +359,13 @@ Models.computeSkinMats = function (GLM, asset, mapping, pose, out, globalsOut) {
       var e = mapping.extraRot[i];
       yaw += e[0]; pitch += e[1]; roll += e[2];
     }
-    GLM.fromTRS(local, { x: rel[0], y: rel[1], z: rel[2] }, yaw, pitch, roll, scale);
+    // Breathing: chest/spine scale from clip `s` (clamped, arm/head untouched).
+    var boneScale = scale;
+    if (cp === 'chest' || cp === 'spine') {
+      var ps = (pose[cp] && pose[cp].s) || [1, 1, 1];
+      boneScale = [clamp(num(ps[0], 1), 0.92, 1.08), clamp(num(ps[1], 1), 0.92, 1.08), clamp(num(ps[2], 1), 0.92, 1.08)];
+    }
+    GLM.fromTRS(local, { x: rel[0], y: rel[1], z: rel[2] }, yaw, pitch, roll, boneScale);
     if (b.parent >= 0) GLM.multiply(tmp, global.subarray(b.parent * 16, b.parent * 16 + 16), local);
     else tmp.set(local);
     global.set(tmp, i * 16);
@@ -333,7 +481,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     _speed: 0, _dance: false, _ctx: null, _time: 0,
     // Slime-like squash/stretch spring (bounce on landing + jump takeoff)
     _squash: 0, _squashVel: 0, _wasGrounded: true, _landTimer: 0,
-    _lastY: null, _fallTime: 0, _expression: 'neutral', _aim: false, _aimW: 0,
+    _lastY: null, _fallTime: 0, _expression: 'neutral', _aim: false, _aimW: 0, _reloadState: null, _reloadW: 0,
     _soup: soup, _geo: geo, _handle: handle, _mapping: mapping, _animator: animator,
     _skinMats: skinMats, _texByKind: texByKind, _cloth: cloth, _clothStats: clothStats,
     setWind: function (x, y, z) { if (cloth && cloth.setWind) return cloth.setWind(x, y, z); return null; },
@@ -350,6 +498,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     setHeadVisible: function () {}, // skinned head is part of the mesh
     setAnimContext: function (ctx) { this._ctx = ctx || null; },
     setAimPose: function (on) { this._aim = !!on; return this._aim; },
+    setReloadPose: function (state) { this._reloadState = state || null; return !!this._reloadState; },
     step: function (Dt) {
       if (!R || !GLM || this._disposed || this.group.visible === false) return 0;
       var dt = num(Dt, 1 / 60);
@@ -384,6 +533,9 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       var stepAim = dt / Math.max(0.01, aw);
       this._aimW = clamp(this._aimW + clamp((aimTarget - this._aimW) * stepAim, -stepAim, stepAim), 0, 1);
       Models.applyAimPose(pose, this._aimW);
+      var reloadTarget = (this._reloadState && this._reloadState.reloading) ? 1 : 0;
+      this._reloadW = clamp(this._reloadW + clamp((reloadTarget - this._reloadW) * dt / 0.15, -dt / 0.15, dt / 0.15), 0, 1);
+      if (this._reloadW > 0 && this._reloadState) Models.applyReloadPose(pose, this._reloadState.overall || 0, this._reloadW);
       // Clothing physics: verlet chains pinned to the animated skeleton.
       // extraRot is cleared each frame, then filled with bone-local sway
       // deltas that the FK/skin pass applies (children inherit rotations).
@@ -448,7 +600,11 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       GLM.multiply(this._handScratch, this._model, globalsOut.subarray(idx * 16, idx * 16 + 16));
       var m = this._handScratch;
       function normCol(a) { var l = Math.sqrt(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]) || 1; return [a[0]/l,a[1]/l,a[2]/l]; }
-      var c0 = normCol([m[0], m[1], m[2]]), c1 = normCol([m[4], m[5], m[6]]), c2 = normCol([m[8], m[9], m[10]]);
+      var c0 = normCol([m[0], m[1], m[2]]);
+      var c1r = normCol([m[4], m[5], m[6]]);
+      var d01 = c0[0]*c1r[0] + c0[1]*c1r[1] + c0[2]*c1r[2];
+      var c1 = normCol([c1r[0]-c0[0]*d01, c1r[1]-c0[1]*d01, c1r[2]-c0[2]*d01]);
+      var c2 = [c0[1]*c1[2]-c0[2]*c1[1], c0[2]*c1[0]-c0[0]*c1[2], c0[0]*c1[1]-c0[1]*c1[0]];
       var Rm = [[c0[0], c1[0], c2[0]], [c0[1], c1[1], c2[1]], [c0[2], c1[2], c2[2]]];
       var e = (BF.Rig && BF.Rig.eulerFromRotation) ? BF.Rig.eulerFromRotation(Rm) : [0, 0, 0];
       return { position: [m[12], m[13], m[14]], yaw: e[0], pitch: e[1], roll: e[2], bone: canonical, index: idx,

@@ -108,7 +108,7 @@ console.log('loaded viewmodel.js headless');
   assert.ok(w.reload(), 'R starts reload');
   assert.strictEqual(w.fire(), null, 'cannot fire while reloading');
   var phases = [w.state().phase];
-  for (i = 0; i < 100; i++) {
+  for (i = 0; i < 180; i++) {
     w.update(1 / 60);
     var ph = w.state().phase;
     if (phases[phases.length - 1] !== ph) phases.push(ph);
@@ -153,10 +153,12 @@ console.log('loaded viewmodel.js headless');
 (function () {
   var st = VM.create({ visible: true, equipped: true });
   var rec = st.fire();
-  assert.ok(rec && st.state().slideBack === 1, 'fire cocks the slide');
+  assert.ok(rec && st.state().slidePhase === 'back', 'fire starts slide-back phase');
+  st.update(0.015, {});
+  assert.ok(st.state().slideBack > 0.8, 'slide cocks back fast: ' + st.state().slideBack);
   for (var i = 0; i < 5; i++) st.update(1 / 60, {});
   var sb = st.state().slideBack;
-  assert.ok(sb > 0 && sb < 1, 'slide returns over time: ' + sb);
+  assert.ok(sb >= -0.07 && sb < 1, 'slide returns over time (overshoot allowed): ' + sb);
   for (i = 0; i < 10; i++) st.update(1 / 60, {});
   assert.strictEqual(st.state().slideBack, 0, 'slide fully returns');
   assert.strictEqual(VM.adsFov(0), 70);

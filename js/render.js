@@ -2161,6 +2161,11 @@ Renderer.prototype.render = function () {
     R.setDepthTest(true);
   }
 
+  /* World-particle ejecta (brass + smoke), depth-tested like the world. */
+  if (this._ejecta && BF.Ejecta && BF.Ejecta.drawMesh) {
+    try { BF.Ejecta.drawMesh(R, GLM, this._ejecta); } catch (e) { /* best-effort */ }
+  }
+
   /* Client-only first-person viewmodel (hands + pistol). Never replicated:
      other players are drawn above as normal skinned Mambo rigs. */
   if (this._viewModel && BF.ViewModel && BF.ViewModel.draw) {
