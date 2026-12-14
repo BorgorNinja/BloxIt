@@ -40,6 +40,14 @@ Run: `assets/models/README.md` has the exact commands. `js/model.js`
 injects `assets/models/mambo.js` at boot via a classic `<script>` tag — no
 `fetch`, no CORS, works from `file://` and Electron's `app.asar`.
 
+**Default avatar:** once imported, the skinned model is used for **every
+player in every game** (bundled worlds, saved places, Studio Play, Solo and
+with bots) — `main.js rigFor()` picks it for the local player and bots,
+with a concurrency cap (1 on the Performance preset, 6 otherwise) to protect
+the 4GB-laptop budget. Without an imported asset the original 7-box avatar
+is used, so fresh clones and CI remain unchanged. Expressions, animations
+and clothing physics work the same in all games.
+
 ## `bloxit-model-1` asset format
 
 One plain JS assignment: `BF.Models.Mambo = {...}`. Numeric data is base64

@@ -580,28 +580,10 @@ Platformer.attach = function (engine) {
         }
       });
     }
-    // Hide the generic blocky avatar while the rigged chibi is visible.
-    var renderer = engine.renderer;
-    if (renderer && renderer.render) {
-      var origRender = renderer.render.bind(renderer);
-      renderer.render = function () {
-        if (attached && renderer._avatars) {
-          var saved = [];
-          // _avatars is a Set; only hide the generic 7-box avatar, a
-          // locally imported skinned model IS the player character.
-          if (typeof renderer._avatars.forEach === 'function') {
-            renderer._avatars.forEach(function (av) {
-              if (av && av.group && !av._skinned) {
-                saved.push([av, av.group.visible]); av.group.visible = false;
-              }
-            });
-          }
-          try { return origRender.apply(null, arguments); }
-          finally { for (var i = 0; i < saved.length; i++) saved[i][0].group.visible = saved[i][1]; }
-        }
-        return origRender.apply(null, arguments);
-      };
-    }
+    // No avatar-hiding wrapper: rigFor() creates EITHER a skinned Mambo
+    // OR a box rig per player, never both. Hiding generic avatars would
+    // also hide bots on the Performance preset (where the skinned count
+    // is capped to 1).
   } catch (e) { /* host glue is best-effort */ }
   return true;
 };

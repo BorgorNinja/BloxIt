@@ -234,16 +234,24 @@
     if (rec === localRec && localShirt) c = { torso: localShirt, legs: c.legs };
     var name = rec.player ? rec.player.Name : 'Player' + id;
     var rig = null;
-    // Opt-in: a locally imported skinned model (assets/models/*.js,
-    // gitignored) replaces the local player's blocky avatar. No asset →
-    // today's behaviour, unchanged.
+    // Default avatar for EVERY game: a locally imported skinned model
+    // (assets/models/*.js, gitignored) replaces the blocky avatar for the
+    // local player and bots in all places/modes. Fresh clones without an
+    // imported asset keep the original 7-box avatar.
     try {
       var modelAsset = BF.Models && (BF.Models.Mambo || (function () {
         var names = BF.Models.assetNames ? BF.Models.assetNames() : [];
         return names.length ? BF.Models[names[0]] : null;
       })());
-      if (rec === localRec && modelAsset && renderer.createSkinnedAvatar)
+      var skinnedCount = 0;
+      for (var rk in rigs) if (rigs[rk] && rigs[rk]._skinned) skinnedCount++;
+      // CPU skinning is heavier than boxes: cap concurrent skinned players
+      // (local first) so a 5-bot match stays within the 4GB-laptop budget.
+      var maxSkinned = qualityPreset === 'performance' ? 1 : 6;
+      if (modelAsset && renderer.createSkinnedAvatar &&
+          (rec === localRec || skinnedCount < maxSkinned)) {
         rig = renderer.createSkinnedAvatar(modelAsset.name, modelAsset);
+      }
     } catch (e) { /* asset is optional */ }
     if (!rig) try {
       rig = renderer.createAvatar(name, {

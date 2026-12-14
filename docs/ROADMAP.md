@@ -84,6 +84,14 @@ skinning design) + main-thread implementation.
 - [x] 13 JS suites + 28 native checks; Chromium visual verification
       (face, eyes, idle, walk/run, jump/land/bounce, cloth)
 
+## Iteration 2c — Mambo as default avatar ✅
+
+- [x] `main.js rigFor()` uses the locally imported skinned model for the
+      local player **and bots in every game/mode** (Obby, Studio, Solo,
+      saved places), capped at 6 concurrent skinned players (1 on Performance)
+- [x] Removed the obsolete avatar-hiding render wrapper (one rig per player)
+- [x] Verified in Chromium: Obby = 4/4 skinned, Play Solo = 1/1 skinned
+
 ## Iteration 3 — queued (next prompt)
 
 From the feature-roadmap agent (ranked) + physics-spec agent (phases):
