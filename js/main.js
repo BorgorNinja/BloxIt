@@ -26,6 +26,7 @@
   var shadowsOn = true;
   var dynResOn = true;
   var cam = { yaw: 0.6, pitch: 0.32, dist: 14, firstPerson: false }; // play camera (yaw 0 faces -Z)
+  var lookVel = [0, 0]; // camera angular velocity, feeds first-person viewmodel sway
   var keys = {};
   var touchVec = { x: 0, y: 0, jump: false };
   var acc = 0, lastT = performance.now(), frameCount = 0, hudTimer = 0, perfTimer = 0, dynTimer = 0, lastScale = 1;
@@ -68,6 +69,8 @@
   try {
     renderer = new BF.Renderer($('viewport'), game);
   } catch (e) { startError('Renderer failed: ' + (e && e.message)); return; }
+  // Client-only first-person hands/gun viewmodel (no network replication).
+  var viewModel = BF.ViewModel && BF.ViewModel.create ? BF.ViewModel.create({ visible: false }) : null;
   if (renderer.studioCam) {
     renderer.studioCam.target = new BF.Vector3(0, 2, 0);
     renderer.studioCam.yaw = 0.7; renderer.studioCam.pitch = 0.45; renderer.studioCam.dist = 40;
@@ -278,6 +281,7 @@
   function startPlay(botCount) {
     if (mode === 'play') return;
     try {
+      if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
       if (BF.Scripts && BF.Scripts.init) BF.Scripts.init({ game: game, onOutput: function (lvl, msg, src) { output(lvl === 'print' ? 'print' : lvl, msg, src); } });
       server = new BF.Network.Server(game);
       localRec = server.spawnPlayer((playerName || 'Builder').slice(0, 20) || 'Builder');
@@ -311,6 +315,7 @@
     maybeLockPointer();
   }
   function stopPlay(silent) {
+    if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
     if (mode !== 'play' && !server && !localRec) return;
     if (BF.Scripts && BF.Scripts.stopAll) { try { BF.Scripts.stopAll(); } catch (e) {} }
     if (server && server.getPlayers) {
@@ -359,6 +364,8 @@
       cam.yaw -= e.movementX * 0.0024;
       cam.pitch -= e.movementY * 0.0024;
       cam.pitch = Math.max(-1.25, Math.min(1.35, cam.pitch));
+      lookVel[0] = -e.movementX * 0.0024;
+      lookVel[1] = -e.movementY * 0.0024;
     }
   });
   // Studio orbit (right-drag) + play click handling on canvas
@@ -371,7 +378,11 @@
     el.addEventListener('pointerdown', function (e) {
       if (mode === 'play') {
         if (!isTouch && !document.pointerLockElement) { maybeLockPointer(); return; }
-        if (document.pointerLockElement === el && e.button === 0) fireClickDetector();
+        if (document.pointerLockElement === el && e.button === 0) {
+          if (cam.firstPerson && viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun())
+            viewModel.fire(); // client-only muzzle recoil, only when equipped
+          fireClickDetector();
+        }
         return;
       }
       // studio camera
@@ -641,6 +652,28 @@
       }
       if (acc >= STEP) acc = 0; // drop spiral-of-death debt
       syncRigs(Math.min(0.05, frameMs / 1000));
+      renderer._frameDt = Math.min(0.05, frameMs / 1000);
+      // First-person viewmodel is CLIENT-ONLY: hide the local player's
+      // skinned body, draw hands/gun near the camera. Remote players keep
+      // their full Mambo rigs (this never touches their rigs).
+      lookVel[0] *= 0.82; lookVel[1] *= 0.82; // mouse delta decays between events
+      if (viewModel) {
+        var playingFP = mode === 'play' && cam.firstPerson && localRec;
+        viewModel.setVisible(!!playingFP);
+        if (playingFP && BF.Platformer && BF.Platformer.hasGun)
+          viewModel.setEquipped(BF.Platformer.hasGun());
+        var lv = localRec && localRec.state && localRec.state.velocity;
+        var hs2 = lv ? Math.sqrt((lv.x || 0) * (lv.x || 0) + (lv.z || 0) * (lv.z || 0)) : 0;
+        viewModel.update(Math.min(0.05, frameMs / 1000), {
+          speed: hs2, jumping: !!(localRec && localRec.state && !localRec.state.grounded),
+          yawVel: lookVel[0], pitchVel: lookVel[1]
+        });
+        renderer._viewModel = viewModel;
+        if (playingFP && rigs[localRec.id] && rigs[localRec.id].group) {
+          rigs[localRec.id].group.visible = false;
+          rigs[localRec.id]._headVisible = false; // also suppress the name sprite
+        }
+      }
       if (localRec && localRec.state) {
         if (renderer.updatePlayerCamera) {
           // Renderer conventions (render.js header, final): yaw is ALWAYS camera yaw;

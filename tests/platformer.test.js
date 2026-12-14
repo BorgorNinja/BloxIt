@@ -34,7 +34,8 @@ function approx(a, b, eps, msg) {
   assert.ok(lvl.platforms.length >= 10, 'at least 10 platforms');
   assert.ok(lvl.platforms.filter(function (p) { return p.motion; }).length >= 3, '3 moving platforms');
   assert.ok(lvl.collectibles.length >= 8, 'at least 8 collectibles');
-  assert.strictEqual(lvl.coinsTotal, lvl.collectibles.length, 'coinsTotal matches');
+  assert.strictEqual(lvl.coinsTotal, lvl.collectibles.filter(function (c) { return c.kind !== 'pistol'; }).length,
+    'coinsTotal matches (pistols are weapons, not coins)');
   assert.ok(lvl.checkpoints.length >= 2, 'checkpoints');
   assert.ok(lvl.goal && isFinite(lvl.goal.x) && isFinite(lvl.goal.y), 'goal');
   var moving = lvl.platforms.filter(function (p) { return p.motion; });

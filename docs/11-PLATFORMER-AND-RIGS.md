@@ -13,7 +13,9 @@ Toolbox template; `BF.Templates.build('platformer', game)` builds it too.
 | WASD / arrows | move (camera-locked to world −Z by `Platformer.attach`) |
 | Space | jump (`jumpPower` 30, apex ≈ 7.5 studs) |
 | Shift | sprint |
-| B / idle 3 s / win | dancing (8-beat 120 BPM `dance` clip) |
+| **V** | toggle first-person (client-only hands + pistol viewmodel) |
+| Click (first person, equipped) | fire the pistol (muzzle flash + recoil; other players still see Mambo) |
+| B / win | dancing (8-beat 120 BPM `dance` clip) |
 
 Collectibles/checkpoints/goal are AABB overlap checks in the embedded
 Script (the character controller doesn't fire `Touched`). Checkpoints
@@ -36,6 +38,31 @@ platform-carry authority.
 
 `Rig`/`Platformer` are appended to scripting sandbox globals (after `Enum`).
 The generated Scripts pass `BF.Scripts.compileCheck`; no DOM/fetch use.
+
+## First-person viewmodel & pistol (client-only)
+
+`js/viewmodel.js` (`BF.ViewModel`) draws the local player's hands and an
+equipped pistol in front of the camera. It is strictly client-side: the
+local skinned Mambo rig is hidden only for the local renderer, while remote
+players keep their full Mambo rigs. Hands are procedural skin-tone/sleeve
+blocks, the pistol is a small box model (frame, slide, grip, sight); camera-
+relative offsets keep them aligned when looking up/down, with walking bob,
+look sway and firing recoil (depth is cleared before the viewmodel pass, so
+hands/gun occlude each other correctly but never clip into the world).
+
+The Platformer level contains a **Pistol pickup** (`Pistol01`). Touching it
+emits an `equip` event; `Platformer.equipGun(true)` / `Platformer.hasGun()`
+are sandbox globals. In third person the pistol (`Weapon_Pistol`,
+`Weapon_Grip`) follows the right-hand FK with a tuned offset so it never
+clips through her hands; in first person the same gun appears in the
+viewmodel. Restart/Stop reset the equip state. Creator scripts can call
+`Platformer.equipGun(true)`.
+
+## Lady-like gait
+
+`walk` and `run` use shorter strides (±0.32/±0.52 vs ±0.55/±0.95), knees
+drawn inward, gently pumping arms tucked near the ribs (never reaching the
+`armCap`), subtle hip sway, a level head and soft ear/tail/skirt follow-through.
 
 ## Fully rigged chibi, dancing & clothing physics
 

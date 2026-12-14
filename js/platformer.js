@@ -125,6 +125,7 @@ var DEFAULT_LEVEL = {
       x: coins[c][0], y: coins[c][1], z: coins[c][2], value: 10, spin: true });
   DEFAULT_LEVEL.collectibles.push({ id: 'Gem01', kind: 'gem', x: 2, y: 9.5, z: -75, value: 25, spin: true });
   DEFAULT_LEVEL.collectibles.push({ id: 'Gem02', kind: 'gem', x: 0, y: 12, z: -104, value: 25, spin: true });
+  DEFAULT_LEVEL.collectibles.push({ id: 'Pistol01', kind: 'pistol', x: 4, y: 2.2, z: 10, value: 0, spin: false });
   DEFAULT_LEVEL.checkpoints = [
     { id: 'Checkpoint1', x: -2, y: 3.2, z: -27, size: [3, 0.4, 3] },
     { id: 'Checkpoint2', x: 2, y: 7.2, z: -75, size: [3, 0.4, 3] },
@@ -148,6 +149,7 @@ Platformer.level = function (opts) {
   }
   if (opts.gravity) lvl.gravity = opts.gravity;
   if (opts.timeLimit) lvl.timeLimit = opts.timeLimit;
+  lvl.coinsTotal = lvl.collectibles.filter(function (c) { return c.kind !== 'pistol'; }).length;
   return lvl;
 };
 Platformer.validateLevel = function (lvl) {
@@ -158,7 +160,8 @@ Platformer.validateLevel = function (lvl) {
   if (!lvl.checkpoints || !Array.isArray(lvl.checkpoints)) errors.push('checkpoints');
   if (!lvl.goal || !isNum(lvl.goal.x) || !isNum(lvl.goal.y)) errors.push('goal');
   if (!arr3(lvl.spawn, null).length) errors.push('spawn');
-  if (lvl.coinsTotal !== (lvl.collectibles || []).length) errors.push('coinsTotal mismatch');
+  var coinCount = (lvl.collectibles || []).filter(function (c) { return c.kind !== 'pistol'; }).length;
+  if (lvl.coinsTotal !== coinCount) errors.push('coinsTotal mismatch');
   (lvl.platforms || []).forEach(function (p) {
     if (!p.id || !isNum(p.x) || !isNum(p.y) || !isNum(p.z) || !p.size || p.size.length !== 3) errors.push('platform ' + p.id);
     if (p.motion && (!isNum(p.motion.period) || p.motion.period < 3 || !isNum(p.motion.amplitude))) errors.push('motion ' + p.id);
@@ -214,6 +217,11 @@ Platformer.checkCollectibles = function (state, lvl, playerBox) {
     if (state.collected[c.id]) return;
     if (overlaps(playerBox, boxAt([c.x, c.y, c.z], [1.4, 1.4, 1.4]), 0.6)) {
       state.collected[c.id] = true;
+      if (c.kind === 'pistol') {
+        state.message = 'Pistol equipped — press V for first person, click to fire!';
+        events.push({ type: 'equip', id: c.id, kind: 'pistol' });
+        return;
+      }
       state.coins++; state.score += num(c.value, 10);
       state.message = (c.kind === 'gem' ? 'Gem +' : 'Coin +') + num(c.value, 10);
       events.push({ type: 'collect', id: c.id, kind: c.kind, value: num(c.value, 10) });
@@ -272,6 +280,9 @@ Platformer.cameraTarget = function (lvl, charPos, prev) {
 };
 
 /* ----------------------------------------------------------- model slot */
+var _hasGun = false;
+Platformer.equipGun = function (on) { _hasGun = on !== false; return _hasGun; };
+Platformer.hasGun = function () { return _hasGun; };
 var _activeRig = null;
 var _skinnedHidden = false;
 /* True when a local PMX/skinned model asset is loaded: the procedural
@@ -387,6 +398,7 @@ Platformer.mainSource = function (lvl) {
     'var restartBtn = label("RestartButton");',
     'if (restartBtn && restartBtn.MouseButton1Click) restartBtn.MouseButton1Click.Connect(function () {',
     '  state = Platformer.createState(level);',
+    '  Platformer.equipGun(false);',
     '  for (var k in coins) if (coins[k]) coins[k].Transparency = 0;',
     '  if (winLbl) winLbl.Visible = false;',
     '  if (msgLbl) msgLbl.Text = "Restart!";',
@@ -412,6 +424,16 @@ Platformer.mainSource = function (lvl) {
     '  var fk = Rig.forwardKinematics(rig, pose, { position: [p.x, p.y - 2.5, p.z], yaw: yaw });',
     '  for (var bn in bones) if (fk[bn]) { setCF(bones[bn], fk[bn]); }',
     '  cloth.pin(fk);',
+    '  if (Platformer.hasGun()) {',
+    '    var wp = findPart("Weapon_Pistol");',
+    '    if (wp && fk.handR) {',
+    '      var fx = Math.sin(yaw), fz = Math.cos(yaw);',
+    '      var hp = fk.handR.position;',
+    '      wp.Position = new Vector3(hp[0] + fx * 0.13, hp[1] + 0.035, hp[2] + fz * 0.13);',
+    '      var wcf = wp.CFrame; if (wcf) { wcf.yaw = yaw - 0.06; wcf.pitch = 0; wcf.roll = -0.12; }',
+    '      wp.Transparency = 0;',
+    '    }',
+    '  }',
     '  world.step(dt);',
     '  for (var id in panels) { var ps = cloth.panels(id), arr = panels[id]; for (var q = 0; q < arr.length && q < ps.length; q++) setPanel(arr[q], ps[q]); }',
     '  var box = { min: new Vector3(p.x - 1, p.y - 2.5, p.z - 0.5), max: new Vector3(p.x + 1, p.y + 2.5, p.z + 0.5),',
@@ -423,6 +445,7 @@ Platformer.mainSource = function (lvl) {
     '  for (var e = 0; e < evs.length; e++) {',
     '    var ev = evs[e];',
     '    if (ev.type === "collect") { var cp = coins[ev.id]; if (cp) cp.Transparency = 1; if (msgLbl) msgLbl.Text = ev.kind === "gem" ? "Gem +" + ev.value : "Coin +" + ev.value; }',
+    '    if (ev.type === "equip") { var wp = coins[ev.id]; if (wp) wp.Transparency = 1; Platformer.equipGun(true); if (msgLbl) msgLbl.Text = "Pistol equipped — press V, click to fire!"; print("Pistol equipped!"); }',
     '    if (ev.type === "checkpoint") {',
     '      var old = allOf(workspace, "SpawnLocation");',
     '      for (var oi = 0; oi < old.length; oi++) old[oi].Destroy();',
@@ -531,6 +554,11 @@ Platformer.build = function (gameOrParent, opts) {
       }
     }
   }
+  // Third-person pistol: attached to the right hand FK when equipped.
+  part(root, 'Weapon_Pistol', [0, -30, 0], [0.16, 0.14, 0.46], [40, 42, 48],
+    { material: 'Metal', anchored: true, canCollide: false, transparency: 1 });
+  part(root, 'Weapon_Grip', [0, -30, 0], [0.10, 0.20, 0.12], [35, 25, 22],
+    { anchored: true, canCollide: false, transparency: 1 });
   // HUD
   if (sg) {
     var gui = addInst('ScreenGui', sg, 'PlatformerGui');

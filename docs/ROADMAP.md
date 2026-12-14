@@ -92,6 +92,19 @@ skinning design) + main-thread implementation.
 - [x] Removed the obsolete avatar-hiding render wrapper (one rig per player)
 - [x] Verified in Chromium: Obby = 4/4 skinned, Play Solo = 1/1 skinned
 
+## Iteration 2d — first-person hands, pistol & lady-like gait ✅
+
+- [x] `js/viewmodel.js` (`BF.ViewModel`): client-only first-person hands +
+      pistol, camera-relative transforms, bob/sway/recoil, depth-clear pass
+- [x] Local skinned rig hidden only for the local renderer in first person;
+      remote players keep full Mambo rigs; third person restores automatically
+- [x] Pickable pistol in the Platformer level, equip state API, third-person
+      hand-bone attachment with tuned offset, fire recoil; reset on Restart/Stop
+- [x] Lady-like walk/run clip rewrite (short stride, tucked arms, hip sway,
+      level head, soft skirt/tail follow-through)
+- [x] 15 JS suites (new `viewmodel` tests) + 28 native checks; Chromium
+      verified FP hands/gun, fire, third-person restore, lady-like gait
+
 ## Iteration 3 — queued (next prompt)
 
 From the feature-roadmap agent (ranked) + physics-spec agent (phases):

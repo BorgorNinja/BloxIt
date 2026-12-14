@@ -2161,6 +2161,17 @@ Renderer.prototype.render = function () {
     R.setDepthTest(true);
   }
 
+  /* Client-only first-person viewmodel (hands + pistol). Never replicated:
+     other players are drawn above as normal skinned Mambo rigs. */
+  if (this._viewModel && BF.ViewModel && BF.ViewModel.draw) {
+    try {
+      BF.ViewModel.draw(R, GLM, this._viewModel, {
+        x: this._camPos.x, y: this._camPos.y, z: this._camPos.z,
+        yaw: this.playerCam.yaw, pitch: this.playerCam.pitch
+      });
+    } catch (e) { /* viewmodel is best-effort */ }
+  }
+
   R.setDepthWrite(true);
   R.setBlend(false);
 };

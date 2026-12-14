@@ -583,6 +583,12 @@ function createRenderer(canvas, opts) {
         gl.clearColor(R._clear[0], R._clear[1], R._clear[2], R._clear[3]);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       },
+      /* Clear only depth: used by the client-only first-person viewmodel
+         so hands/gun draw in front of the world while still occluding
+         each other correctly. */
+      clearDepth: function () {
+        if (!R._disposed) gl.clear(gl.DEPTH_BUFFER_BIT);
+      },
       setDepthTest: function (on) { if (on) gl.enable(gl.DEPTH_TEST); else gl.disable(gl.DEPTH_TEST); },
       setDepthWrite: function (on) { gl.depthMask(!!on); },
       setBlend: function (on) {
