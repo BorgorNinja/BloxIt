@@ -184,7 +184,7 @@ function compileCheck(src) {
 // --- Template list contract ---
 assert.deepStrictEqual(
   Templates.list.map((t) => t.id),
-  ['baseplate', 'obby', 'showcase', 'house', 'killbrick', 'door', 'lavafloor']
+  ['baseplate', 'obby', 'showcase', 'house', 'killbrick', 'door', 'lavafloor', 'physics']
 );
 for (const t of Templates.list) {
   assert.ok(typeof t.label === 'string' && t.label.length > 0, t.id + ' label');

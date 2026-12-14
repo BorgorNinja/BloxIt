@@ -1,7 +1,7 @@
 # BloxItPlayer — electron-builder config.
-# Builds a win-unpacked (dir) folder into dist/player; the master NSIS
-# installer (installer/BloxIt.nsi) wraps it together with the studio build
-# into the single dist/BloxIt-Setup.exe. No per-app NSIS build is shipped.
+# Windows: dir build feeding the master NSIS installer (installer/BloxIt.nsi).
+# Linux: AppImage + deb + tar.gz (built by .github/workflows/build-linux.yml
+# on GitHub Actions; see docs/NATIVE-LINUX.md).
 appId: com.borgorninja.bloxity.player
 productName: BloxItPlayer
 directories:
@@ -18,10 +18,53 @@ asar: true
 # Root package.json "main" points at the player app; make it explicit here.
 extraMetadata:
   main: apps/player/main.js
+  # Distinct package name: without this both apps share package.json:name and
+  # their .debs collide (bloxit_*.deb overwrites bloxitplayer).
+  name: bloxitplayer
+fileAssociations:
+  - ext: bfplace
+    name: BloxIt Place
+    description: BloxIt game (.bfplace.json)
+    mimeType: application/x-bloxit-place+json
+    role: Viewer
 win:
   target:
     - target: dir
       arch:
         - x64
   icon: build/icons/icon-player.ico
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+    - target: deb
+      arch: [x64]
+    - target: tar.gz
+      arch: [x64]
+  icon: build/icons/icon-player-512.png
+  category: Game
+  vendor: BorgorNinja
+  maintainer: BorgorNinja
+  synopsis: BloxIt Player — pick a game and play
+  description: >-
+    BloxIt Player is the game selector/player for BloxIt, a Roblox-style
+    engine that runs fully offline. Games (.bfplace.json) created in
+    BloxIt Studio can be imported and played here. Includes the native
+    bloxit-native simulation binary in the Linux bundle (see
+    BloxIt-Linux-x64.tar.gz).
+  executableName: BloxItPlayer
+  desktop:
+    entry:
+      Name: BloxIt Player
+      GenericName: Game Player
+      Comment: Play BloxIt games created with BloxIt Studio
+      Categories: Game;Simulation;
+      Keywords: bloxit;game;voxel;blocky;
+      StartupWMClass: BloxItPlayer
+      MimeType: application/x-bloxit-place+json;
+deb:
+  packageName: bloxitplayer
+  priority: optional
+appImage:
+  artifactName: ${productName}-${version}-${arch}.AppImage
 # electronDownload cache: default (%LOCALAPPDATA%\electron-builder\Cache\electron)

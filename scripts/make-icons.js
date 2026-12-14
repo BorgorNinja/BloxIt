@@ -47,18 +47,19 @@ function pngChunk(type, data) {
   return Buffer.concat([len, typeBuf, data, crc]);
 }
 
-function encodePNG(pixels) {
-  // pixels: SIZE*SIZE*4 RGBA bytes. Raw scanlines: filter byte 0 + row.
-  const stride = SIZE * 4;
-  const raw = Buffer.alloc(SIZE * (1 + stride));
-  for (let y = 0; y < SIZE; y++) {
+function encodePNG(pixels, size) {
+  // pixels: size*size*4 RGBA bytes. Raw scanlines: filter byte 0 + row.
+  const S = size || SIZE;
+  const stride = S * 4;
+  const raw = Buffer.alloc(S * (1 + stride));
+  for (let y = 0; y < S; y++) {
     const rawRow = y * (1 + stride);
     raw[rawRow] = 0; // filter type: None
     pixels.copy(raw, rawRow + 1, y * stride, (y + 1) * stride);
   }
   const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(SIZE, 0);
-  ihdr.writeUInt32BE(SIZE, 4);
+  ihdr.writeUInt32BE(S, 0);
+  ihdr.writeUInt32BE(S, 4);
   ihdr[8] = 8;  // bit depth
   ihdr[9] = 6;  // color type 6 = RGBA
   ihdr[10] = 0; // compression
@@ -200,6 +201,24 @@ function drawSmallSquares(buf) {
 }
 
 /* ---------------- Build both icons ---------------- */
+function upscale2x(pixels) {
+  // Nearest-neighbour 256 -> 512 (crisp pixel-art doubling for Linux themes).
+  const out = Buffer.alloc(512 * 512 * 4);
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE; x++) {
+      const si = (y * SIZE + x) * 4;
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const di = (((y * 2 + dy) * 512) + (x * 2 + dx)) * 4;
+          out[di] = pixels[si]; out[di + 1] = pixels[si + 1];
+          out[di + 2] = pixels[si + 2]; out[di + 3] = pixels[si + 3];
+        }
+      }
+    }
+  }
+  return out;
+}
+
 function buildIcon(name, painter) {
   const pixels = Buffer.alloc(SIZE * SIZE * 4); // transparent black
   painter(pixels);
@@ -211,6 +230,11 @@ function buildIcon(name, painter) {
   fs.writeFileSync(icoPath, ico);
   console.log('[make-icons] wrote ' + pngPath + ' (' + png.length + ' bytes)');
   console.log('[make-icons] wrote ' + icoPath + ' (' + ico.length + ' bytes)');
+  // 512px PNG for Linux desktop/deb/AppImage icon themes.
+  const png512 = encodePNG(upscale2x(pixels), 512);
+  const png512Path = path.join(OUT_DIR, 'icon-' + name + '-512.png');
+  fs.writeFileSync(png512Path, png512);
+  console.log('[make-icons] wrote ' + png512Path + ' (' + png512.length + ' bytes)');
 }
 
 fs.mkdirSync(OUT_DIR, { recursive: true });

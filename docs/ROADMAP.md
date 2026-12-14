@@ -1,0 +1,92 @@
+# BloxIt swarm roadmap
+
+Living plan for the sub-agent swarm iterations. **Rule: keep improving
+on every prompt until told to stop.** Each iteration lands with tests
+(must stay green: `node tests/run_all.js` + `bloxit-native --selftest`),
+docs, and a CI-verified build.
+
+Compatibility contract (never break): additive-only APIs/props with safe
+defaults; old `.bfplace.json` v1 files load unchanged; block labels,
+template ids, script globals and share-code format are append-only
+(tests pin them); default behaviour = today’s behaviour.
+
+## Iteration 1 — Linux + native core + unified physics ✅ (this release)
+
+Swarm: 4 sub-agents (browser-reliance audit · Linux packaging design ·
+physics-suite spec · feature roadmap) + main-thread implementation.
+
+- [x] **Linux installable builds via GitHub Actions** — `.github/workflows/build-linux.yml`:
+      Electron AppImage/.deb/tar.gz for Player+Studio (256→512px icons),
+      native `.deb`, and `BloxIt-Linux-x64.tar.gz` bundle with
+      `scripts/install-linux.sh`, published to the rolling `latest`
+      release with `SHA256SUMS-linux.txt`. Smoke-tested in CI (xvfb).
+- [x] **Progressively native, step 1: simulation core everywhere.**
+      `js/sim.js` unified sim (below) + dependency-free C++
+      `native/bloxit_sim.hpp` / `native/src/main.cpp` (`bloxit-native`:
+      `--demo` terminal playground, `--selftest`, `--headless` + PPM).
+      Same constants/rules/format (`bloxit-grid-1`) in JS and C++.
+- [x] **Solid + liquid + gas physics** (`js/sim.js`, 9th test suite):
+      cellular liquids (flow/level/dispersion), powders, gases
+      (rise/diffuse/wind/dissipate), fire spread + heat conduction,
+      phase reactions (freeze/boil/lava+water), rigid bodies
+      sphere/box/capsule (mass/friction/restitution/springs/sleeping/
+      angular spin), Archimedes buoyancy + fluid drag sampled from the
+      grid, pooled particles, verlet ropes/cloth, `Sim.swimInfo`,
+      serialisation, demo scene + **Physics Lab** Studio template with
+      live fluid visuals. `Sim`/`Physics` exposed to creator scripts.
+- [x] Docs: `NATIVE-LINUX.md`, `10-SIMULATION-PHYSICS.md`, README.
+
+Verified this iteration: 9/9 JS suites green, 28/28 native checks,
+installer install→launch→uninstall, headless PPM frames.
+
+## Iteration 2 — queued (next prompt)
+
+From the feature-roadmap agent (ranked) + physics-spec agent (phases):
+
+1. **Audio synth SFX** — `js/audio.js`: WebAudio oscillator/noise presets
+   (pop/click/jump/coin/win…), wire the existing `Sound` stub
+   (`SoundId` = preset name), Studio Insert→Sound. No assets.
+2. **Play snapshot/restore + pause/step** — Play stashes the place,
+   Stop restores it (toggle, default on); pause/step buttons.
+3. **Undo/redo + copy/cut/paste + grid snap + `Locked`** — snapshot
+   stack on existing `SavePlace` JSON, in `js/studio.js`.
+4. **Value objects + leaderstats** (`IntValue/StringValue/BoolValue/NumberValue`
+   in core) → **goals bundle**: Coin/Checkpoint/Win/Timer templates.
+5. **Physics spec Phase 2** (from the physics agent): oil layering
+   (density sink-swap), heavier gas stratification + condensation,
+   explosion pressure impulses + `world.explode()`, character swimming
+   in `stepCharacter` (coyote time, jump buffer), quadratic fluid drag,
+   emitter-driven particles (`world.addEmitter`), grid raycast (DDA),
+   shape-cast/CCD for fast bodies, cylinder/wedge shapes, rope/cloth
+   joints between bodies, `stateHash()` determinism test.
+6. **Native Phase 2:** SDL2/OpenGL window for `bloxit-native`
+   (reuse `js/gl.js` shaders; `--window` mode next to `--demo`).
+
+## Iteration 3+ — queued
+
+7. Block Coding batch (show/hide, glide, teleport, variables,
+   conditionals, damage/heal, `playSound`, `sparkle`) — append-only defs.
+8. Input: gamepad polling, key rebinding + accessibility settings
+   (`bloxit_settings_v1`), drag-look fallback.
+9. Wire existing perf: spatial-hash broadphase in `Server._colliders`,
+   `PhysicsThrottle` in the main loop, shadow-size tiers, FPS graph.
+10. Particles renderer (batched quads in `gl.js`), weather, animated
+    day cycle, sky dome — quality-gated.
+11. NPC brain extraction (wander/chase/follow) + walking NPC prefab.
+12. Terrain generator + biomes, prefab library (“My Prefabs”), layers.
+13. LAN co-op: same-screen co-op → hosted authoritative server
+    (`apps/server`) → client prediction/interpolation. Scripts stay
+    host-side only.
+14. Native Phase 3–4: QuickJS embed + `.bfplace` loading in
+    `bloxton-native`; native Studio UI (ImGui) after the player path
+    is proven.
+
+## Swarm protocol
+
+- Main agent clones/audits, launches ≥3 sub-agents with disjoint scopes
+  (explore/general), implements the integration, verifies locally
+  (`node tests/run_all.js`, `make -C native test`, installer), commits,
+  pushes, and watches GitHub Actions to green before reporting.
+- Sub-agents report; main agent owns all edits to shared files.
+- “Don’t stop” = every turn ends with the next iteration queued here
+  and (when asked to continue) immediately started.

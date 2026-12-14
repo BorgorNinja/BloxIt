@@ -503,6 +503,114 @@
     return root;
   }
 
+  /* PhysicsLab: a glass tank running the unified Sim (js/sim.js) at Play
+     time — cellular water level, sand pile, wood, gas pocket — plus solid
+     bodies that float/sink/bounce. The builder itself only lays Parts and
+     one Script; the Script creates BF.Sim.createDemoScene at the tank's
+     interior origin and syncs coarse fluid cells onto a pool of visual
+     parts (FluidCell*) so the simulation is visible in the 3D view. */
+  function makePhysicsSource(IX, FY, IZ) {
+    return [
+      'var root = script.Parent;',
+      'var IX = ' + IX + ', FY = ' + FY + ', IZ = ' + IZ + ';',
+      'function findDeep(parent, name) {',
+      '  if (!parent) return null;',
+      '  if (parent.Name === name) return parent;',
+      '  var kids = parent.GetChildren ? parent.GetChildren() : [];',
+      '  for (var i = 0; i < kids.length; i++) { var r = findDeep(kids[i], name); if (r) return r; }',
+      '  return null;',
+      '}',
+      "if (!Sim || !Sim.createDemoScene) {",
+      "  print('Physics Lab needs js/sim.js (the Sim module) - update BloxIt to run the fluids.');",
+      '} else {',
+      '  var scene = Sim.createDemoScene({ origin: { x: IX, y: FY, z: IZ } });',
+      '  var grid = scene.grid;',
+      "  var hideNames = ['WaterVolumeStatic', 'SandPileStatic', 'WoodStackStatic', 'GasPocketStatic'];",
+      '  for (var h = 0; h < hideNames.length; h++) { var hp = findDeep(root, hideNames[h]); if (hp) hp.Transparency = 1; }',
+      '  function linkBody(body, partName) {',
+      '    var p = findDeep(root, partName);',
+      '    if (p && body) { p.Position = new Vector3(body.position.x, body.position.y, body.position.z); body.part = p; }',
+      '  }',
+      "  linkBody(scene.bodies.crate, 'Crate');",
+      "  linkBody(scene.bodies.rock, 'Rock');",
+      "  linkBody(scene.bodies.ball, 'BeachBall');",
+      "  linkBody(scene.bodies.buoy, 'Buoy');",
+      "  var visuals = findDeep(root, 'FluidVisuals');",
+      '  var pool = visuals && visuals.GetChildren ? visuals.GetChildren() : [];',
+      "  var CELL_COLORS = { '2': [150, 100, 55], '3': [45, 130, 255], '4': [255, 110, 25], '5': [170, 140, 220], '6': [255, 150, 40], '7': [190, 225, 255], '8': [220, 200, 130] };",
+      "  var CELL_TRANS = { '2': 0, '3': 0.45, '4': 0.05, '5': 0.6, '6': 0.05, '7': 0.15, '8': 0 };",
+      '  function syncFluids() {',
+      '    var idx = 0;',
+      '    for (var cz = 1; cz < grid.d && idx < pool.length; cz += 2) {',
+      '      for (var cy = 1; cy < grid.h && idx < pool.length; cy += 2) {',
+      '        for (var cx = 1; cx < grid.w && idx < pool.length; cx += 2) {',
+      '          var t = grid.getType(cx, cy, cz);',
+      '          if (t === 0 || t === 1) continue;',
+      '          var part = pool[idx++];',
+      '          var w = grid.cellToWorld(cx, cy, cz);',
+      '          part.Position = new Vector3(w.x, w.y, w.z);',
+      "          var col = CELL_COLORS['' + t] || [255, 0, 255];",
+      '          part.Color = Color3.fromRGB(col[0], col[1], col[2]);',
+      "          part.Transparency = CELL_TRANS['' + t] !== undefined ? CELL_TRANS['' + t] : 0.2;",
+      "          part.Material = (t === 4 || t === 6) ? 'Neon' : 'SmoothPlastic';",
+      '        }',
+      '      }',
+      '    }',
+      '    for (var k = idx; k < pool.length; k++) { pool[k].Transparency = 1; pool[k].Position = new Vector3(IX, FY - 25, IZ); }',
+      '  }',
+      '  syncFluids();',
+      "  print('Physics Lab: LIVE! Solids float, sink and bounce; water, sand, gas and fire are simulating. Edit the Script to experiment!');",
+      '  var frame = 0;',
+      '  while (true) {',
+      '    scene.world.step(1 / 60);',
+      '    frame++;',
+      '    if (frame % 5 === 0) syncFluids();',
+      '    await wait(1 / 60);',
+      '  }',
+      '}'
+    ].join('\n');
+  }
+
+  function buildPhysicsLab(parent, ox, oz, name) {
+    var root = rootInst('Folder', parent, name || 'PhysicsLab');
+    var IX = ox + 1, FY = 1, IZ = oz + 1; // tank interior min corner (grid origin)
+    var W = 24, H = 18, D = 24;
+    var cx = IX + W / 2, cz = IZ + D / 2, cy = FY + H / 2;
+    // apron + tank floor + glass walls (CanCollide so the player bumps them)
+    part(root, 'Apron', ox + 20, 0.25, oz + 13, 44, 0.5, 30, [118, 124, 130], 'Plastic');
+    part(root, 'TankFloor', cx, FY - 0.5, cz, W + 2, 1, D + 2, [110, 112, 118], 'Metal');
+    part(root, 'TankWallNorth', cx, cy, IZ - 0.5, W + 2, H, 1, [170, 220, 255], 'Glass', { transparency: 0.65 });
+    part(root, 'TankWallSouth', cx, cy, IZ + D + 0.5, W + 2, H, 1, [170, 220, 255], 'Glass', { transparency: 0.65 });
+    part(root, 'TankWallWest', IX - 0.5, cy, cz, 1, H, D + 2, [170, 220, 255], 'Glass', { transparency: 0.65 });
+    part(root, 'TankWallEast', IX + W + 0.5, cy, cz, 1, H, D + 2, [170, 220, 255], 'Glass', { transparency: 0.65 });
+    // neon rim so the tank reads as a machine
+    part(root, 'RimNorth', cx, FY + H + 0.25, IZ - 0.5, W + 2, 0.5, 1, [60, 220, 255], 'Neon', { canCollide: false });
+    part(root, 'RimSouth', cx, FY + H + 0.25, IZ + D + 0.5, W + 2, 0.5, 1, [60, 220, 255], 'Neon', { canCollide: false });
+    // static previews of the sim contents (hidden by the script at Play)
+    part(root, 'WaterVolumeStatic', IX + 6.5, FY + 3, IZ + 11.5, 11, 6, 20, [45, 130, 255], 'SmoothPlastic', { transparency: 0.45, canCollide: false });
+    part(root, 'SandPileStatic', IX + 17.5, FY + 1.5, IZ + 5.5, 6, 3, 6, [220, 200, 130], 'Sand', { canCollide: false });
+    part(root, 'WoodStackStatic', IX + 17.5, FY + 1, IZ + 16.5, 6, 2, 6, [150, 100, 55], 'Wood', { canCollide: false });
+    part(root, 'GasPocketStatic', IX + 5.5, FY + 10.5, IZ + 5.5, 8, 2, 8, [170, 140, 220], 'SmoothPlastic', { transparency: 0.6, canCollide: false });
+    // solid bodies driven by the sim script (anchored: the script owns them)
+    part(root, 'Crate', IX + 6, FY + 10, IZ + 12, 2, 2, 2, [180, 130, 70], 'Wood');
+    part(root, 'Rock', IX + 8, FY + 12, IZ + 18, 2, 2, 2, [120, 120, 130], 'Rock');
+    part(root, 'BeachBall', IX + 15, FY + 13, IZ + 15, 2.4, 2.4, 2.4, [255, 90, 90], 'SmoothPlastic', { shape: 'Ball' });
+    part(root, 'Buoy', IX + 18, FY + 9, IZ + 6, 1.8, 1.8, 1.8, [255, 170, 40], 'SmoothPlastic', { shape: 'Ball' });
+    // fluid visual pool (script positions/colours these from the grid)
+    var visuals = addInst('Folder', root, 'FluidVisuals');
+    for (var i = 0; i < 288; i++) {
+      part(visuals, 'FluidCell' + i, IX, FY - 25, IZ, 2, 2, 2, [255, 255, 255], 'SmoothPlastic',
+        { anchored: true, canCollide: false, transparency: 1 });
+    }
+    // spawn pad beside the tank + sign
+    spawnPart(root, 'SpawnLocation', ox + 38, 1, oz + 13, 6, 1, 6, [0, 200, 180], 'Plastic');
+    part(root, 'SignPostLeft', ox - 2, 2.5, oz - 4, 0.6, 4, 0.6, [120, 80, 45], 'Wood');
+    part(root, 'SignPostRight', ox + 10, 2.5, oz - 4, 0.6, 4, 0.6, [120, 80, 45], 'Wood');
+    part(root, 'SignBoard', ox + 4, 5, oz - 4, 13, 3, 0.5, [60, 200, 220], 'Neon', { canCollide: false });
+    script(root, 'PhysicsLabScript', makePhysicsSource(IX, FY, IZ), false);
+    return root;
+  }
+
   function buildShowcase(parent, ox, oz, name) {
     var root = rootInst('Folder', parent, name || 'Showcase');
     part(root, 'Baseplate', ox, -1, oz, 96, 2, 96, [96, 172, 78], 'Grass', { topSurface: 'Studs' });
@@ -575,6 +683,7 @@
       case 'house': return buildHouse(parent, org.x, org.z, rootName || 'House');
       case 'obby': return buildObby(parent, org.x, org.z, rootName || 'Obby');
       case 'showcase': return buildShowcase(parent, org.x, org.z, rootName || 'Showcase');
+      case 'physics': return buildPhysicsLab(parent, org.x, org.z, rootName || 'PhysicsLab');
       default: throw new Error('Unknown template id: ' + id);
     }
   }
@@ -631,7 +740,8 @@
       { id: 'house', label: 'Blocky House', description: 'A brick house with glass windows, working door, tiled roof, chimney and furnished interior.' },
       { id: 'killbrick', label: 'Kill Brick', description: 'A floating neon brick that damages any character who touches it.' },
       { id: 'door', label: 'Button Door', description: 'A stone doorway opened and closed by clicking its red button pedestal.' },
-      { id: 'lavafloor', label: 'Lava Floor', description: 'A glowing lava slab on a dark base that damages characters who touch it.' }
+      { id: 'lavafloor', label: 'Lava Floor', description: 'A glowing lava slab on a dark base that damages characters who touch it.' },
+      { id: 'physics', label: 'Physics Lab', description: 'A glass tank with live solid, liquid and gas simulation: floaters, sinkers, a beach ball, water, sand and gas. Press Play!' }
     ],
     clearWorkspace: clearWorkspace,
     build: build,

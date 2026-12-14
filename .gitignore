@@ -7,3 +7,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# native build artifacts
+native/bloxit-native
+native/dist/
