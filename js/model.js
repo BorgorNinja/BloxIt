@@ -186,6 +186,12 @@ Models.computeSkinMats = function (GLM, asset, mapping, pose, out, globalsOut) {
     if (cp && pose && pose[cp]) {
       var ps = num(mapping.poseScale, 1);
       yaw = num(pose[cp].r[0], 0) * ps; pitch = num(pose[cp].r[1], 0) * ps; roll = num(pose[cp].r[2], 0) * ps;
+      // The chibi head is huge: keep arm rotations modest so raised arms
+      // cannot swing through it (jump clip used to roll ~3.6 rad).
+      if (/^(upperArm|lowerArm|hand)/.test(cp)) {
+        var cap = num(mapping.armCap, 0.9);
+        yaw = clamp(yaw, -cap, cap); pitch = clamp(pitch, -cap, cap); roll = clamp(roll, -cap, cap);
+      }
       var tr = pose[cp].p;
       if (tr) { rel[0] += num(tr[0], 0); rel[1] += num(tr[1], 0); rel[2] += num(tr[2], 0); }
     }
@@ -262,8 +268,8 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
   }
   var outPos = new Float32Array(soup.count * 3), outNorm = new Float32Array(soup.count * 3);
   var uvDriver = Models.buildUVDriver(asset, mesh, soup);
-  var neutralMorph = Models.findMorph(asset, 'Neutral');
-  var blinkMorph = Models.findMorph(asset, 'Blink');
+  var expressions = BF.Expressions && BF.Expressions.create
+    ? BF.Expressions.create(asset, { fade: 0 }) : null; // anime-style snap, no crossfade
   var rig = (BF.Rig && opts.rig) || (BF.Rig ? BF.Rig.placeholder() : null);
   var mapping = rig ? Models.boneMapping(rig, asset) : { canonToIndex: {}, missing: [], ambiguous: [] };
   // inverse: PMX bone index → canonical name (for pose lookup), including
@@ -274,6 +280,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
   }
   mapping.extraRot = Object.create(null);
   mapping.poseScale = num(opts.poseScale, 1.5); // PMX bones need a bit more swing
+  mapping.armCap = num(opts.armCap, 0.9);        // prevents arms clipping into the huge chibi head
   var animator = rig && BF.Rig ? BF.Rig.createAnimator(rig, { blendTime: 0.15 }) : null;
   var skinMats = new Float32Array(16 * asset.bones.length);
   // PMX-bone clothing physics (cape/mantle, hair, ribbons, tail, skirt,
@@ -308,10 +315,12 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     _speed: 0, _dance: false, _ctx: null, _time: 0,
     // Slime-like squash/stretch spring (bounce on landing + jump takeoff)
     _squash: 0, _squashVel: 0, _wasGrounded: true, _landTimer: 0,
+    _lastY: null, _fallTime: 0, _expression: 'neutral',
     _soup: soup, _geo: geo, _handle: handle, _mapping: mapping, _animator: animator,
     _skinMats: skinMats, _texByKind: texByKind, _cloth: cloth, _clothStats: clothStats,
     setWind: function (x, y, z) { if (cloth && cloth.setWind) return cloth.setWind(x, y, z); return null; },
     clothStats: function () { return cloth && cloth.stats ? cloth.stats() : null; },
+    expression: function () { return this._expression || 'neutral'; },
     update: function (posCenter, yaw) {
       var p = posCenter || { x: 0, y: 0, z: 0 };
       this.group.position.x = num(p.x, 0);
@@ -372,12 +381,26 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       }
       Models.computeSkinMats(GLM, asset, mapping, pose, skinMats);
       Models.cpuSkin(soup, skinMats, outPos, outNorm);
-      // Expression UV atlas: keep the neutral mouth, add a brief blink.
+      // Expression UV atlas: emotion state machine (happy jump, excited
+      // run, cry when falling off the platform, surprised on landing), with
+      // crossfade + periodic blink.
       var weights = [];
-      if (neutralMorph >= 0) weights.push({ index: neutralMorph, weight: 1 });
-      if (blinkMorph >= 0) {
-        var phase = this._time % 4.3;
-        if (phase < 0.14) weights.push({ index: blinkMorph, weight: 1 });
+      if (expressions) {
+        var fy = this.group.position.y;
+        if (!grounded && this._lastY !== null && fy < this._lastY - 0.05) this._fallTime += dt;
+        else if (grounded || fy >= 0.5) this._fallTime = Math.max(0, this._fallTime - dt * 2);
+        this._lastY = fy;
+        var exprCtx = {
+          clip: animator ? animator.clip : 'idle', speed: animCtx.speed,
+          grounded: grounded, jumping: animCtx.jumping, landing: landing,
+          dead: animCtx.dead, dancing: animCtx.dancing, won: animCtx.won,
+          fallTime: this._fallTime, y: fy,
+          falling: !grounded && (fy < -1.5 || this._fallTime > 0.55)
+        };
+        expressions.tickBlink(this._time);
+        expressions.update(dt, exprCtx);
+        weights = expressions.weights();
+        this._expression = expressions.name;
       }
       var uv = uvDriver.apply(weights);
       if (handle) R.updateSkinnedMesh(handle, outPos, outNorm, uv);

@@ -33,6 +33,7 @@ Opening `index.html` directly from disk also works (everything is local files).
 | `js/platformer.js` | `BF.Platformer`: level descriptor, pure gameplay rules, Part/Script builders, model slot |
 | `js/model.js` | `BF.Models`: optional local PMX asset decode + CPU skinning (see docs/12-PMX-MODELS.md) |
 | `js/cloth.js` | `BF.Cloth`: PMX-bone verlet cape/mantle, hair, ribbon, tail & skirt physics (29 chains / 76 bones for the local Mambo model) |
+| `js/expression.js` | `BF.Expressions`: instant anime-style facial expressions (neutral/happy/excited/cry/surprised) via the model's UV-morph atlas |
 | `js/studio.js` + `css/studio.css` | Roblox-Studio-like editor: Explorer tree, Properties, Toolbox, script editor, Output |
 | `js/main.js` | Integrator: fixed-timestep loop, input/cameras, Play/Stop, HUD/chat, perf wiring |
 

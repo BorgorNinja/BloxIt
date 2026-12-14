@@ -96,6 +96,17 @@ buffers (`R.createSkinnedMesh` / `R.updateSkinnedMesh`).
   the 7-box rig. GPU skinning (`SKIN_VS`, 3-vec4 bone palette, ~18 draw
   calls) is the next native/engine step and must be an *optional* program —
   WebGL1 guarantees only 128 vertex uniform vectors.
+- **Facial expressions:** `js/expression.js` (`BF.Expressions`) maps emotions
+  to the model's UV-morph atlas cells (eyes / brows / mouth groups) and
+  **snaps instantly** between them (anime-style, no crossfade), with a
+  periodic blink. The local player
+  shows **neutral** while idle, **happy** while jumping and walking,
+  **excited** while sprinting or dancing, **surprised** on landing, and
+  **cry** when she falls off the platform (`y < -1.5` or a long fall).
+  `fac.expression()` exposes the current state. Arm rotations are capped
+  (`armCap`, default 1.35 rad) so raised arms cannot clip into the oversized
+  chibi head.
+
 - **MMD features not ported:** IK, inherit-rotation, fixed/local axes,
   VMD motions, material/vertex bone morphs (UV morphs for expressions are
   parsed but not yet animated), rigid-body physics, SDEF/QDEF/DQS.

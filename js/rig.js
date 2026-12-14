@@ -206,8 +206,9 @@ var PLACEHOLDER_LITERAL = (function () {
       tail1: track([{ t: 0, r: [0.3, 0, 0] }, { t: 0.21, r: [-0.3, 0, 0] }, { t: 0.42, r: [0.3, 0, 0] }])
     } },
     jump: { loop: false, duration: 0.8, fps: 30, tracks: {
-      upperArmL: track([{ t: 0, r: [0, 0, 2.4] }, { t: 0.4, r: [0, 0, 2.8] }, { t: 0.8, r: [0, 0, 0] }]),
-      upperArmR: track([{ t: 0, r: [0, 0, -2.4] }, { t: 0.4, r: [0, 0, -2.8] }, { t: 0.8, r: [0, 0, 0] }]),
+      // Keep arms LOW: the chibi head is huge, raising them clips through it.
+      upperArmL: track([{ t: 0, r: [0, 0, 0.25] }, { t: 0.4, r: [0, 0, 0.35] }, { t: 0.8, r: [0, 0, 0] }]),
+      upperArmR: track([{ t: 0, r: [0, 0, -0.25] }, { t: 0.4, r: [0, 0, -0.35] }, { t: 0.8, r: [0, 0, 0] }]),
       upperLegL: track([{ t: 0, r: [0, 0.3, 0] }, { t: 0.4, r: [0, -0.2, 0] }, { t: 0.8, r: [0, 0, 0] }]),
       upperLegR: track([{ t: 0, r: [0, -0.2, 0] }, { t: 0.4, r: [0, 0.3, 0] }, { t: 0.8, r: [0, 0, 0] }]),
       hairBack: track([{ t: 0, r: [0, 0, 0] }, { t: 0.2, r: [0.35, 0, 0] }, { t: 0.8, r: [0, 0, 0] }])
