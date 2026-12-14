@@ -161,6 +161,17 @@ var PLACEHOLDER_LITERAL = (function () {
   dance.tracks.tail1 = [0, 1, 2, 3, 4].map(function (t, i) { return { t: t, r: [0, 0, i === 0 || i === 2 || i === 4 ? 0 : (i === 1 ? 0.35 : -0.35)] }; });
   dance.tracks.skirtRoot = beats.map(function (t, i) { return { t: t, r: [0, 0, sgn[i] * 0.1] }; });
   var clips = {
+    land: { loop: false, duration: 0.5, fps: 30, tracks: {
+      upperLegL: track([{ t: 0, r: [0, 0.5, 0] }, { t: 0.15, r: [0, -0.15, 0] }, { t: 0.5, r: [0, 0, 0] }]),
+      upperLegR: track([{ t: 0, r: [0, 0.5, 0] }, { t: 0.15, r: [0, -0.15, 0] }, { t: 0.5, r: [0, 0, 0] }]),
+      lowerLegL: track([{ t: 0, r: [0, -0.5, 0] }, { t: 0.2, r: [0, 0.1, 0] }, { t: 0.5, r: [0, 0, 0] }]),
+      lowerLegR: track([{ t: 0, r: [0, -0.5, 0] }, { t: 0.2, r: [0, 0.1, 0] }, { t: 0.5, r: [0, 0, 0] }]),
+      upperArmL: track([{ t: 0, r: [0, 0, -0.9] }, { t: 0.25, r: [0, 0, 0.25] }, { t: 0.5, r: [0, 0, 0] }]),
+      upperArmR: track([{ t: 0, r: [0, 0, 0.9] }, { t: 0.25, r: [0, 0, -0.25] }, { t: 0.5, r: [0, 0, 0] }]),
+      spine: track([{ t: 0, p: [0, -0.18, 0] }, { t: 0.2, p: [0, 0.08, 0] }, { t: 0.5, p: [0, 0, 0] }]),
+      head: track([{ t: 0, r: [0, 0.18, 0] }, { t: 0.3, r: [0, -0.06, 0] }, { t: 0.5, r: [0, 0, 0] }]),
+      hairBack: track([{ t: 0, r: [0, -0.4, 0] }, { t: 0.25, r: [0, 0.2, 0] }, { t: 0.5, r: [0, 0, 0] }])
+    } },
     idle: { loop: true, duration: 2.0, fps: 30, tracks: {
       spine: track([{ t: 0, r: [0, 0, 0], p: [0, 0, 0] }, { t: 1, r: [0, 0.03, 0], p: [0, 0.04, 0] }, { t: 2, r: [0, 0, 0], p: [0, 0, 0] }]),
       head: track([{ t: 0, r: [0, 0, 0] }, { t: 1, r: [0.08, 0, 0.02] }, { t: 2, r: [0, 0, 0] }]),
@@ -172,8 +183,27 @@ var PLACEHOLDER_LITERAL = (function () {
       upperLegR: track([{ t: 0, r: [0, -0.55, 0] }, { t: 0.3, r: [0, 0.55, 0] }, { t: 0.6, r: [0, -0.55, 0] }]),
       upperArmL: track([{ t: 0, r: [0, -0.45, 0] }, { t: 0.3, r: [0, 0.45, 0] }, { t: 0.6, r: [0, -0.45, 0] }]),
       upperArmR: track([{ t: 0, r: [0, 0.45, 0] }, { t: 0.3, r: [0, -0.45, 0] }, { t: 0.6, r: [0, 0.45, 0] }]),
+      lowerLegL: track([{ t: 0, r: [0, -0.25, 0] }, { t: 0.3, r: [0, 0.45, 0] }, { t: 0.6, r: [0, -0.25, 0] }]),
+      lowerLegR: track([{ t: 0, r: [0, 0.45, 0] }, { t: 0.3, r: [0, -0.25, 0] }, { t: 0.6, r: [0, 0.45, 0] }]),
+      footL: track([{ t: 0, r: [0, 0.1, 0] }, { t: 0.3, r: [0, -0.2, 0] }, { t: 0.6, r: [0, 0.1, 0] }]),
+      footR: track([{ t: 0, r: [0, -0.2, 0] }, { t: 0.3, r: [0, 0.1, 0] }, { t: 0.6, r: [0, -0.2, 0] }]),
       spine: track([{ t: 0, p: [0, 0, 0] }, { t: 0.15, p: [0, 0.06, 0] }, { t: 0.3, p: [0, 0, 0] }, { t: 0.45, p: [0, 0.06, 0] }, { t: 0.6, p: [0, 0, 0] }]),
       earR: track([{ t: 0, r: [0, 0, 0] }, { t: 0.3, r: [0, 0, -0.15] }, { t: 0.6, r: [0, 0, 0] }])
+    } },
+    run: { loop: true, duration: 0.42, fps: 30, beats: 2, tracks: {
+      upperLegL: track([{ t: 0, r: [0, 0.95, 0] }, { t: 0.21, r: [0, -0.95, 0] }, { t: 0.42, r: [0, 0.95, 0] }]),
+      upperLegR: track([{ t: 0, r: [0, -0.95, 0] }, { t: 0.21, r: [0, 0.95, 0] }, { t: 0.42, r: [0, -0.95, 0] }]),
+      lowerLegL: track([{ t: 0, r: [0, -0.5, 0] }, { t: 0.21, r: [0, 0.85, 0] }, { t: 0.42, r: [0, -0.5, 0] }]),
+      lowerLegR: track([{ t: 0, r: [0, 0.85, 0] }, { t: 0.21, r: [0, -0.5, 0] }, { t: 0.42, r: [0, 0.85, 0] }]),
+      footL: track([{ t: 0, r: [0, 0.18, 0] }, { t: 0.21, r: [0, -0.35, 0] }, { t: 0.42, r: [0, 0.18, 0] }]),
+      footR: track([{ t: 0, r: [0, -0.35, 0] }, { t: 0.21, r: [0, 0.18, 0] }, { t: 0.42, r: [0, -0.35, 0] }]),
+      upperArmL: track([{ t: 0, r: [0, -0.9, 0] }, { t: 0.21, r: [0, 0.9, 0] }, { t: 0.42, r: [0, -0.9, 0] }]),
+      upperArmR: track([{ t: 0, r: [0, 0.9, 0] }, { t: 0.21, r: [0, -0.9, 0] }, { t: 0.42, r: [0, 0.9, 0] }]),
+      spine: track([{ t: 0, p: [0, 0.05, 0], r: [0, 0.06, 0] }, { t: 0.105, p: [0, 0.13, 0] },
+                    { t: 0.21, p: [0, 0.05, 0], r: [0, -0.06, 0] }, { t: 0.315, p: [0, 0.13, 0] }, { t: 0.42, p: [0, 0.05, 0], r: [0, 0.06, 0] }]),
+      head: track([{ t: 0, r: [0, -0.08, 0] }, { t: 0.21, r: [0, 0.06, 0] }, { t: 0.42, r: [0, -0.08, 0] }]),
+      earL: track([{ t: 0, r: [0, 0, 0.25] }, { t: 0.21, r: [0, 0, -0.25] }, { t: 0.42, r: [0, 0, 0.25] }]),
+      tail1: track([{ t: 0, r: [0.3, 0, 0] }, { t: 0.21, r: [-0.3, 0, 0] }, { t: 0.42, r: [0.3, 0, 0] }])
     } },
     jump: { loop: false, duration: 0.8, fps: 30, tracks: {
       upperArmL: track([{ t: 0, r: [0, 0, 2.4] }, { t: 0.4, r: [0, 0, 2.8] }, { t: 0.8, r: [0, 0, 0] }]),
@@ -447,7 +477,9 @@ Rig.blendPoses = function (a, b, t) {
 Rig.selectClip = function (ctx) {
   ctx = ctx || {};
   if (ctx.dancing || ctx.won || ctx.danceTrigger) return 'dance';
+  if (ctx.landing) return 'land';
   if (ctx.jumping || ctx.dead) return 'jump';
+  if (num(ctx.speed, 0) > 18) return 'run';
   if (num(ctx.speed, 0) > 0.5) return 'walk';
   return 'idle';
 };

@@ -93,7 +93,9 @@ var DEFAULT_LEVEL = {
 (function makeLevel() {
   var defs = [
     // id, x, y(top), z, w, h, d, color, motion
-    ['Platform01', 0, 0, 10, 12, 1, 12, [92, 168, 74], null],
+    // Wide practice deck so running/jumping/landing can be tested without
+    // falling off instantly (the rest of the course keeps its gaps).
+    ['Platform01', 0, 0, 10, 24, 1, 30, [92, 168, 74], null],
     ['Platform02', 0, 1, -2, 8, 1, 8, [110, 180, 90], null],
     ['Platform03', 6, 2, -15, 7, 1, 7, [235, 200, 90], { axis: 'x', amplitude: 3, period: 5, phase: 0, kind: 'sine' }],
     ['Platform04', -2, 3, -27, 9, 1, 9, [120, 170, 230], null],
@@ -353,7 +355,7 @@ Platformer.mainSource = function (lvl) {
     'var cloth = Rig.createClothRig(rig, world);',
     'var anim = Rig.createAnimator(rig, { blendTime: 0.15 });',
     'var state = Platformer.createState(level);',
-    'var lastP = null, t = 0, hudAcc = 0, idleAcc = 0;',
+    'var lastP = null, t = 0, hudAcc = 0;',
     'function allOf(root, cls) { var out = []; var d = root && root.GetDescendants ? root.GetDescendants() : []; for (var i = 0; i < d.length; i++) if (d[i].ClassName === cls) out.push(d[i]); return out; }',
     'function findPart(name) { var d = workspace.GetDescendants(); for (var i = 0; i < d.length; i++) if (d[i].Name === name) return d[i]; return null; }',
     'function findLocalRoot() {',
@@ -401,8 +403,7 @@ Platformer.mainSource = function (lvl) {
     '  var speed = lastP ? Math.sqrt(Math.pow(p.x - lastP.x, 2) + Math.pow(p.z - lastP.z, 2)) / dt : 0;',
     '  lastP = new Vector3(p.x, p.y, p.z);',
     '  var grounded = root ? Physics.findGround(p, colliders(), 1.2, { sizeY: 5 }) !== null : true;',
-    '  if (speed < 0.4 && grounded && !state.won) idleAcc += dt; else idleAcc = 0;',
-    '  var danceNow = state.won || idleAcc > 3;',
+    '  var danceNow = state.won;',
     '  Platformer.setDance(danceNow);',
     '  if (Platformer.syncRigVisibility) Platformer.syncRigVisibility(game);',
     '  var ctx = { speed: speed, grounded: grounded, jumping: !grounded, dancing: danceNow,',

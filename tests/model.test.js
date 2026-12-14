@@ -155,6 +155,39 @@ if (process.env.BLOXIT_PMX_LOCAL) {
   assert.ok(/parsed to exact EOF/.test(rr.stdout), 'local PMX exact EOF');
   console.log('ok 4b local PMX parse: ' + rr.stdout.trim().split('\n').filter(function (l) { return /vertices=|bones=|textures=/.test(l); }).join(' | '));
 }
+/* (5) D/EX deform chain + UV expression atlas */
+(function () {
+  var fake = { bones: [
+    { i: 0, name: 'センター', en: 'Center' },
+    { i: 1, name: 'leg D_R', en: 'leg D_R' },
+    { i: 2, name: 'knee D_L', en: 'knee D_L' },
+    { i: 3, name: 'ankle D_R', en: 'ankle D_R' },
+    { i: 4, name: 'toe EX_L', en: 'toe EX_L' }
+  ] };
+  var m = Models.boneMapping(Rig.placeholder(), fake);
+  assert.strictEqual(m.poseIndex[1], 'upperLegR', 'right leg deform bone');
+  assert.strictEqual(m.poseIndex[2], 'lowerLegL', 'left knee deform bone');
+  assert.strictEqual(m.poseIndex[3], 'footR', 'right ankle deform bone');
+  assert.strictEqual(m.poseIndex[4], 'footL', 'left toe deform bone');
+  // UV morph driver: +du, -dv (flipY baked).
+  var uvAsset = { morphs: [
+    { name: 'Neutral', en: 'Neutral', type: 3, uv: [{ v: 1, du: 0.75, dv: 0.25 }] },
+    { name: 'Blink', en: 'Blink', type: 3, uv: [] }
+  ] };
+  var fakeMesh = { vertexCount: 3, idx: [0, 1, 2], pos: new Float32Array(9), norm: new Float32Array(9),
+                   uv: new Float32Array([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]),
+                   boneIdx: new Uint16Array(12), weight: new Uint8Array(12) };
+  var soup = { count: 3, pos: new Float32Array(9), norm: new Float32Array(9),
+               uv: fakeMesh.uv, boneIdx: new Uint16Array(12), weight: new Uint8Array(12) };
+  var drv = Models.buildUVDriver(uvAsset, fakeMesh, soup);
+  var uv = drv.apply([{ index: Models.findMorph(uvAsset, 'Neutral'), weight: 1 }]);
+  assert.ok(Math.abs(uv[2] - (0.3 + 0.75)) < 1e-6, 'du applied to expanded vertex 1');
+  assert.ok(Math.abs(uv[3] - (0.4 - 0.25)) < 1e-6, 'dv negated for baked flipY');
+  assert.ok(Math.abs(uv[0] - 0.1) < 1e-6, 'untouched vertex stays at base');
+  var uv0 = drv.apply([]);
+  assert.ok(Math.abs(uv0[2] - 0.3) < 1e-6, 'no morphs restores base UVs');
+  console.log('ok 5 D/EX deform retargeting + UV expression morphs');
+})();
 console.log('ok 4 bone-name mapping (JP/EN aliases)' + (process.env.BLOXIT_PMX_LOCAL ? ' + local PMX' : ' (local PMX skipped)'));
 
 fs.rmSync(tmpDir, { recursive: true, force: true });

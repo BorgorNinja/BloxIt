@@ -93,6 +93,9 @@ function finitePose(pose) {
   assert.strictEqual(Rig.blendPoses(a, b, 0).upperLegL.r[1], w0.upperLegL.r[1], 'blend t=0');
   assert.strictEqual(Rig.selectClip({ speed: 0, grounded: true }), 'idle');
   assert.strictEqual(Rig.selectClip({ speed: 10, grounded: true }), 'walk');
+  assert.strictEqual(Rig.selectClip({ speed: 25, grounded: true }), 'run');
+  assert.strictEqual(Rig.selectClip({ landing: true, speed: 0 }), 'land');
+  assert.ok(rig.clips.run && rig.clips.land, 'run + land clips exist');
   assert.strictEqual(Rig.selectClip({ jumping: true }), 'jump');
   assert.strictEqual(Rig.selectClip({ dancing: true }), 'dance');
   assert.strictEqual(Rig.danceBeat(8, 120), 16, '8s at 120bpm = 16 beats');

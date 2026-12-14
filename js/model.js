@@ -102,7 +102,66 @@ Models.boneMapping = function (rig, asset) {
   }
   var canonToIndex = Object.create(null);
   for (var c in map.map) if (map.map[c] && nameToIndex[map.map[c]] !== undefined) canonToIndex[c] = nameToIndex[map.map[c]];
-  return { canonToIndex: canonToIndex, missing: map.missing || [], ambiguous: map.ambiguous || [] };
+  var poseIndex = Object.create(null);
+  for (var k in canonToIndex) poseIndex[canonToIndex[k]] = k;
+  // MMD "D/EX" deform bones are a PARALLEL skinning chain (siblings of the
+  // IK/control bones), and the leg/foot meshes are weighted to THEM.
+  // Without retargeting clips onto them, arms animate but feet never do.
+  (asset.bones || []).forEach(function (b) {
+    var en = String(b.en || b.name || '').trim();
+    var m = /^(leg|knee|ankle|toe)\s+(D|EX)_([LR])$/i.exec(en);
+    if (!m) return;
+    var side = m[3].toUpperCase();
+    var part = m[1].toLowerCase();
+    var canon = part === 'leg' ? 'upperLeg' : (part === 'knee' ? 'lowerLeg' : 'foot');
+    poseIndex[b.i] = canon + side;
+  });
+  return { canonToIndex: canonToIndex, poseIndex: poseIndex,
+           missing: map.missing || [], ambiguous: map.ambiguous || [] };
+};
+
+/* UV-morph expression atlases (MMD face parts). The PMX stores one UV per
+   vertex and shifts it by (du,dv) to pick an atlas cell — eyes, brows and
+   mouth are separate decal groups. Without the Neutral mouth morph the
+   base cell shows the wrong mouth (the "weird mouth" artifact). */
+Models.findMorph = function (asset, name) {
+  var ms = asset.morphs || [], n = String(name || '').toLowerCase();
+  for (var i = 0; i < ms.length; i++) {
+    var m = ms[i];
+    if (String(m.en || '').toLowerCase() === n || String(m.name || '').toLowerCase() === n) return i;
+  }
+  return -1;
+};
+Models.buildUVDriver = function (asset, mesh, soup) {
+  var occurs = new Array(mesh.vertexCount);
+  for (var i = 0; i < soup.count; i++) {
+    var v = mesh.idx[i];
+    if (!occurs[v]) occurs[v] = [];
+    occurs[v].push(i);
+  }
+  var base = soup.uv.slice(), out = new Float32Array(base.length);
+  var morphs = asset.morphs || [];
+  function apply(weights) {
+    out.set(base);
+    for (var w = 0; w < weights.length; w++) {
+      var idxM = weights[w].index, weight = weights[w].weight;
+      if (idxM < 0 || idxM >= morphs.length || !(weight > 0)) continue;
+      var uv = morphs[idxM].uv || [];
+      for (var u = 0; u < uv.length; u++) {
+        var it = uv[u], list = occurs[it.v];
+        if (!list) continue;
+        // flipY is baked into base UVs, so dv must be negated.
+        var du = it.du * weight, dv = -it.dv * weight;
+        for (var k = 0; k < list.length; k++) {
+          var s = list[k] * 2;
+          out[s] = base[s] + du;
+          out[s + 1] = base[s + 1] + dv;
+        }
+      }
+    }
+    return out;
+  }
+  return { apply: apply, base: base, out: out };
 };
 
 /* ------------------------------------------------------- FK + LBS maths */
@@ -124,7 +183,8 @@ Models.computeSkinMats = function (GLM, asset, mapping, pose, out) {
     // canonical clip pose → PMX bone (search canonical → index map once per frame)
     var cp = mapping.poseIndex ? mapping.poseIndex[i] : null;
     if (cp && pose && pose[cp]) {
-      yaw = num(pose[cp].r[0], 0); pitch = num(pose[cp].r[1], 0); roll = num(pose[cp].r[2], 0);
+      var ps = num(mapping.poseScale, 1);
+      yaw = num(pose[cp].r[0], 0) * ps; pitch = num(pose[cp].r[1], 0) * ps; roll = num(pose[cp].r[2], 0) * ps;
       var tr = pose[cp].p;
       if (tr) { rel[0] += num(tr[0], 0); rel[1] += num(tr[1], 0); rel[2] += num(tr[2], 0); }
     }
@@ -180,18 +240,38 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
   var mesh = Models.instantiate(asset);
   if (!mesh) return null;
   var soup = Models.expand(mesh);
-  var geo = {
-    pos: soup.pos, norm: soup.norm, uv: soup.uv, count: soup.count,
-    groups: (asset.groups || []).map(function (g) { return { kind: g.kind, start: g.start, count: g.count }; })
-  };
+  var allGroups = (asset.groups || []).map(function (g) { return { kind: g.kind, start: g.start, count: g.count }; });
+  // Face/overlay materials are flat textured decals (eyes, mouth, brows,
+  // cheeks, transparent cutouts). They must be drawn UNLIT + alpha-blended
+  // after the opaque body, otherwise transparent texels show as black
+  // patches and shading darkens the face atlas ("glitched head/mouth").
+  var faceKinds = Object.create(null);
+  (asset.groups || []).forEach(function (g) {
+    var n = (g.name || '').toLowerCase();
+    if (/eye|face|mouth|cheek|brow|transparent|trans|眉|目|口|顔/.test(n)) faceKinds[g.kind] = true;
+  });
+  var geo = { pos: soup.pos, norm: soup.norm, uv: soup.uv, count: soup.count,
+              groups: allGroups.filter(function (g) { return !faceKinds[g.kind]; }) };
+  var faceGeo = null;
   var handle = R && R.createSkinnedMesh ? R.createSkinnedMesh(geo) : null;
+  if (handle) {
+    faceGeo = { pos: geo.pos, norm: geo.norm, uv: geo.uv, count: geo.count,
+                groups: allGroups.filter(function (g) { return faceKinds[g.kind]; }), _b: handle._b };
+  }
   var outPos = new Float32Array(soup.count * 3), outNorm = new Float32Array(soup.count * 3);
+  var uvDriver = Models.buildUVDriver(asset, mesh, soup);
+  var neutralMorph = Models.findMorph(asset, 'Neutral');
+  var blinkMorph = Models.findMorph(asset, 'Blink');
   var rig = (BF.Rig && opts.rig) || (BF.Rig ? BF.Rig.placeholder() : null);
   var mapping = rig ? Models.boneMapping(rig, asset) : { canonToIndex: {}, missing: [], ambiguous: [] };
-  // inverse: PMX bone index → canonical name (for pose lookup)
-  mapping.poseIndex = Object.create(null);
-  for (var c in mapping.canonToIndex) mapping.poseIndex[mapping.canonToIndex[c]] = c;
+  // inverse: PMX bone index → canonical name (for pose lookup), including
+  // the D/EX deform chain populated by Models.boneMapping()
+  if (!mapping.poseIndex) {
+    mapping.poseIndex = Object.create(null);
+    for (var c in mapping.canonToIndex) mapping.poseIndex[mapping.canonToIndex[c]] = c;
+  }
   mapping.extraRot = Object.create(null);
+  mapping.poseScale = num(opts.poseScale, 1.5); // PMX bones need a bit more swing
   var animator = rig && BF.Rig ? BF.Rig.createAnimator(rig, { blendTime: 0.15 }) : null;
   var skinMats = new Float32Array(16 * asset.bones.length);
   var sim = BF.Sim ? BF.Sim.createWorld({ gravity: 60 }) : null;
@@ -213,6 +293,8 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     _skinned: true,
     _disposed: false,
     _speed: 0, _dance: false, _ctx: null, _time: 0,
+    // Slime-like squash/stretch spring (bounce on landing + jump takeoff)
+    _squash: 0, _squashVel: 0, _wasGrounded: true, _landTimer: 0,
     _soup: soup, _geo: geo, _handle: handle, _mapping: mapping, _animator: animator,
     _skinMats: skinMats, _texByKind: texByKind,
     update: function (posCenter, yaw) {
@@ -229,11 +311,31 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       if (!R || !GLM || this._disposed || this.group.visible === false) return 0;
       var dt = num(Dt, 1 / 60);
       this._time += dt;
-      var dance = this._dance || (BF.Platformer && BF.Platformer.isDancing ? BF.Platformer.isDancing() : false) || Models.isDancing();
-      var ctx = this._ctx || { speed: this._speed, grounded: true, dancing: dance, won: dance, dead: false };
+      var dance = this._dance || (BF.Platformer && BF.Platformer.isDancing ? BF.Platformer.isDancing() : false);
+      var ctx = this._ctx || { speed: this._speed, grounded: true, jumping: false, dancing: dance, won: dance, dead: false };
       if (ctx.speed === undefined) ctx.speed = this._speed;
       if (dance && !ctx.dancing) { ctx.dancing = true; ctx.won = true; }
-      var pose = animator ? animator.update(dt, ctx) : {};
+      var grounded = ctx.grounded !== false;
+      // Landing / takeoff detection drives the land clip + squash impulse.
+      var landing = false;
+      if (!this._wasGrounded && grounded) {
+        landing = true; this._landTimer = 0.42;
+        this._squashVel -= 5.2;                 // compress on impact
+      } else if (this._wasGrounded && !grounded) {
+        this._squashVel += 2.6;                 // stretch on takeoff
+      }
+      this._wasGrounded = grounded;
+      if (this._landTimer > 0) { this._landTimer -= dt; landing = true; }
+      // damped spring: several visible slime-like bounces, then settles
+      this._squashVel += (-140 * this._squash - 8 * this._squashVel) * dt;
+      this._squash += this._squashVel * dt;
+      this._squash = clamp(this._squash, -0.30, 0.30);
+      var animCtx = {
+        speed: ctx.speed, grounded: grounded, jumping: !grounded,
+        landing: landing, dancing: ctx.dancing || dance, won: ctx.won || dance,
+        dead: !!ctx.dead
+      };
+      var pose = animator ? animator.update(dt, animCtx) : {};
       // Verlet cloth → small secondary rotations on mapped skirt/hair/tail bones.
       if (cloth) {
         try {
@@ -260,12 +362,37 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       }
       Models.computeSkinMats(GLM, asset, mapping, pose, skinMats);
       Models.cpuSkin(soup, skinMats, outPos, outNorm);
-      if (handle) R.updateSkinnedMesh(handle, outPos, outNorm);
+      // Expression UV atlas: keep the neutral mouth, add a brief blink.
+      var weights = [];
+      if (neutralMorph >= 0) weights.push({ index: neutralMorph, weight: 1 });
+      if (blinkMorph >= 0) {
+        var phase = this._time % 4.3;
+        if (phase < 0.14) weights.push({ index: blinkMorph, weight: 1 });
+      }
+      var uv = uvDriver.apply(weights);
+      if (handle) R.updateSkinnedMesh(handle, outPos, outNorm, uv);
+      // Squash & stretch: scale the whole character around its feet.
+      // sy<1 = squashed (landing), sy>1 = stretched (jump); x/z counter-scale
+      // like a soft slime body, plus a tiny vertical bob with the spring.
+      var sy = 1 + this._squash, sxz = 1 - this._squash * 0.42;
+      var bob = this._squashVel * 0.006;
       var model = identity16();
-      GLM.fromTRS(model, { x: this.group.position.x, y: this.group.position.y, z: this.group.position.z },
-        this.group.rotation.y, 0, 0, [1, 1, 1]);
+      GLM.fromTRS(model,
+        { x: this.group.position.x, y: this.group.position.y + bob, z: this.group.position.z },
+        this.group.rotation.y, 0, 0, [sxz, sy, sxz]);
       var mat = { texByKind: texByKind, texMode: 1, color: [1, 1, 1], emissive: [0.04, 0.04, 0.05], opacity: 1 };
       R.draw(geo, model, mat);
+      if (faceGeo && faceGeo.groups.length) {
+        // Unlit + alpha blending for the face/overlay atlas cutouts.
+        var faceMat = { texByKind: texByKind, texMode: 2, color: [1, 1, 1], opacity: 1 };
+        // Keep depth writes ON: MMD face decals sit at slightly different
+        // depths (eyes/brows in front of the face base), so depth testing
+        // must reject the farther layers instead of overpainting the eyes.
+        R.setBlend(true);
+        R.setDepthWrite(true);
+        try { R.draw(faceGeo, model, faceMat); }
+        finally { R.setBlend(false); }
+      }
       return 1;
     },
     dispose: function () { this._disposed = true; if (cloth && cloth.dispose) cloth.dispose(); }

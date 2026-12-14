@@ -737,7 +737,7 @@ function createRenderer(canvas, opts) {
           _b: {
             pos: makeBuffer(geo.pos, gl.DYNAMIC_DRAW),
             norm: makeBuffer(geo.norm, gl.DYNAMIC_DRAW),
-            uv: geo.uv ? makeBuffer(geo.uv, gl.STATIC_DRAW) : null
+            uv: geo.uv ? makeBuffer(geo.uv, gl.DYNAMIC_DRAW) : null
           }
         };
         if (!h._b.pos) return null;
@@ -745,7 +745,7 @@ function createRenderer(canvas, opts) {
         geo._b = h._b;
         return h;
       },
-      updateSkinnedMesh: function (mesh, pos, norm) {
+      updateSkinnedMesh: function (mesh, pos, norm, uv) {
         if (!mesh || !mesh._b || R._disposed) return false;
         try {
           gl.bindBuffer(gl.ARRAY_BUFFER, mesh._b.pos);
@@ -753,6 +753,10 @@ function createRenderer(canvas, opts) {
           if (mesh._b.norm && norm) {
             gl.bindBuffer(gl.ARRAY_BUFFER, mesh._b.norm);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, norm);
+          }
+          if (mesh._b.uv && uv) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, mesh._b.uv);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, uv);
           }
         } catch (e) { return false; }
         return true;

@@ -582,6 +582,16 @@
       var amt = Math.max(0, Math.min(1, hs / 14));
       if (rig.update) rig.update(pos, rec.yaw || 0);
       if (rig.setWalk) rig.setWalk(rigPhase[rec.id], amt);
+      // Feed real character state to the skinned model's animator: idle,
+      // walk (speed), jump (airborne) and land clips + squash bounce.
+      if (rig._skinned && rig.setAnimContext) {
+        var g = !!(rec.state && rec.state.grounded) || !!rec.grounded;
+        rig.setAnimContext({
+          speed: hs, grounded: g, jumping: !g,
+          dancing: BF.Platformer && BF.Platformer.isDancing ? BF.Platformer.isDancing() : false,
+          dead: !!(rec.humanoid && rec.humanoid.Health <= 0)
+        });
+      }
       var dead = rec.humanoid && rec.humanoid.Health <= 0;
       if (rig.group) rig.group.visible = !dead;
       if (rec === localRec && rig.setHeadVisible) rig.setHeadVisible(!cam.firstPerson);
