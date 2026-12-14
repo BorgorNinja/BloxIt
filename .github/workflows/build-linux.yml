@@ -208,12 +208,19 @@ jobs:
           - Verify downloads with `SHA256SUMS-linux.txt` (`sha256sum -c SHA256SUMS-linux.txt`).
           Unsigned builds (no code-signing).
           EOF
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG exists; uploading/replacing Linux assets (notes untouched)."
-            gh release upload "$TAG" dist/release/* --clobber
-          else
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
             echo "Creating release $TAG"
             gh release create "$TAG" --target "$GITHUB_SHA" --title "$TITLE" \
-              --notes-file release-notes-linux.md dist/release/* \
-              || gh release upload "$TAG" dist/release/* --clobber
+              --notes-file release-notes-linux.md
           fi
+          # Upload one asset at a time with retries: GitHub's upload endpoint
+          # occasionally returns HTTP 408 on large artifacts.
+          for asset in dist/release/*; do
+            ok=0
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" "$asset" --clobber; then ok=1; break; fi
+              echo "Upload of $asset failed (attempt $attempt); retrying in 10s"
+              sleep 10
+            done
+            if [ "$ok" -ne 1 ]; then echo "FAIL: could not upload $asset"; exit 1; fi
+          done
