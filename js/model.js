@@ -21,16 +21,19 @@ Models.VERSION = 'bloxit-model-1';
 /* Two-handed pistol grip in CANONICAL pose space (before poseScale/armCap).
    Verified against the real PMX FK: hands land in front of the head. */
 Models.AIM_BLEND = 0.15;
+/* ONE-handed hold: right arm aims, left arm relaxed at her side (easy,
+   correct grip — no two-hand alignment to get wrong). Left hand only
+   moves during the reload performance (RELOAD_KEYS). */
 Models.AIM_POSE = {
   upperArmR: [-0.60, 0.33, 0.60], lowerArmR: [-0.58, 0.41, 0.60], handR: [0.33, 0.60, 0.00],
-  upperArmL: [0.60, -0.60, 0.25], lowerArmL: [0.60, -0.35, -0.13], handL: [0.59, -0.05, -0.05]
+  upperArmL: [0.08, -0.06, 0.10], lowerArmL: [0.06, -0.12, 0.02], handL: [0.00, 0.00, 0.00]
 };
 /* Reload performance overlay (canonical pose space, pre-scale).
    Keyed by overall reload progress 0..1 (magOut .70s, magIn .85s, rack .65s
    of 2.20s). Endpoints equal AIM_POSE for a seamless exit. */
 Models.RELOAD_KEYS = [
   { o: 0.00, upperArmR: [-0.60,0.33,0.60], lowerArmR: [-0.58,0.41,0.60], handR: [0.33,0.60,0.00],
-    upperArmL: [0.60,-0.60,0.25], lowerArmL: [0.60,-0.35,-0.13], handL: [0.59,-0.05,-0.05] },
+    upperArmL: [0.08,-0.06,0.10], lowerArmL: [0.06,-0.12,0.02], handL: [0.00,0.00,0.00] },
   { o: 0.10, upperArmR: [-0.55,0.28,0.55], lowerArmR: [-0.53,0.36,0.55], handR: [0.28,0.48,-0.08],
     upperArmL: [0.52,-0.42,0.30], lowerArmL: [0.52,-0.30,-0.05], handL: [-0.15,-0.10,0.10] },
   { o: 0.25, upperArmR: [-0.50,0.22,0.48], lowerArmR: [-0.48,0.32,0.50], handR: [0.24,0.36,-0.15],
@@ -46,7 +49,7 @@ Models.RELOAD_KEYS = [
   { o: 0.90, upperArmR: [-0.58,0.31,0.58], lowerArmR: [-0.56,0.39,0.58], handR: [0.31,0.54,-0.02],
     upperArmL: [0.52,-0.52,0.24], lowerArmL: [0.50,-0.42,-0.15], handL: [-0.18,-0.18,-0.08] },
   { o: 1.00, upperArmR: [-0.60,0.33,0.60], lowerArmR: [-0.58,0.41,0.60], handR: [0.33,0.60,0.00],
-    upperArmL: [0.60,-0.60,0.25], lowerArmL: [0.60,-0.35,-0.13], handL: [0.59,-0.05,-0.05] }
+    upperArmL: [0.08,-0.06,0.10], lowerArmL: [0.06,-0.12,0.02], handL: [0.00,0.00,0.00] }
 ];
 Models.applyReloadPose = function (pose, overall, w) {
   w = clamp(num(w, 0), 0, 1);
@@ -567,11 +570,15 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       if (curlAmt > 0.01) {
         for (var fi = 0; fi < fingerBones.length; fi++) {
           var fb = fingerBones[fi];
-          var amt = fb.role === 'Thumb' ? curlAmt * 0.45
-                                      : curlAmt * (fb.seg === 1 ? 0.85 : 1.05);
+          // One-handed hold: only the right fingers curl (left relaxes),
+          // except during reload when the left hand works the magazine.
+          var sideAmt = fb.side === 'R' ? curlAmt : (this._reloadW || 0);
+          if (sideAmt <= 0.01) continue;
+          var amt = fb.role === 'Thumb' ? sideAmt * 0.45
+                                      : sideAmt * (fb.seg === 1 ? 0.85 : 1.05);
           var prevE = mapping.extraRot[fb.index] || [0, 0, 0];
           mapping.extraRot[fb.index] = [prevE[0], prevE[1] + amt,
-            prevE[2] + (fb.role === 'Thumb' ? curlAmt * 0.25 : 0)];
+            prevE[2] + (fb.role === 'Thumb' ? sideAmt * 0.25 : 0)];
         }
       }
       Models.computeSkinMats(GLM, asset, mapping, pose, skinMats, globalsOut);

@@ -493,26 +493,9 @@ VM.draw = function (R, GLM, st, camera, opts) {
     p = vadd(p, vscale(basis.forward, oz));
     return { position: p, yaw: spec.yaw, pitch: spec.pitch, roll: spec.roll };
   }
-  if (st._hands) {
-    drew += VM.updateHands(R, GLM, st, t, {});
-  } else {
-    // Procedural hands: sleeve cuff + palm + fingers wrapping the grip.
-    part(t.left, [0.13, 0.15, 0.18], VM.SLEEVE);
-    part(at(t.left, 0, -0.09, -0.03), [0.12, 0.14, 0.13], VM.SKIN);
-    part(t.right, [0.13, 0.15, 0.18], VM.SLEEVE);
-    part(at(t.right, 0, -0.04, 0), [0.12, 0.14, 0.13], VM.SKIN);
-    if (t.gun) {
-      // Fingers curled around the front of the grip + thumb on the side.
-      for (var fi = 0; fi < 3; fi++)
-        part(at(t.gun, -0.035 + fi * 0.035, -0.10, 0.10), [0.03, 0.10, 0.035], VM.SKIN);
-      part(at(t.gun, 0.055, -0.02, -0.02), [0.03, 0.09, 0.04], VM.SKIN);
-      // Left support fingers under the frame while aiming.
-      if (st.aim > 0.3) {
-        for (var li = 0; li < 3; li++)
-          part(at(t.gun, -0.03 + li * 0.03, -0.085, 0.02), [0.028, 0.06, 0.09], VM.SKIN);
-      }
-    }
-  }
+  // First person is GUN-ONLY: no hand/sleeve geometry (user preference).
+  // VM.transforms still computes hand specs (tests + reload poses use them),
+  // but nothing hand-shaped is drawn here.
   if (t.gun) {
     var g = t.gun, c = VM.GUN;
     if (st._gunGeo) {
