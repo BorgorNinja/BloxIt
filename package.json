@@ -18,7 +18,8 @@
     "linux:build": "sh scripts/build-linux.sh",
     "native": "make -C native bloxit-native",
     "native:test": "make -C native test",
-    "import:model": "node scripts/import-model.js"
+    "import:model": "node scripts/import-model.js",
+    "import:glb": "node scripts/import-glb.js"
   },
   "devDependencies": {
     "electron": "^45.7.0",

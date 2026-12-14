@@ -49,6 +49,8 @@ jobs:
           node --check js/expression.js
           node --check js/viewmodel.js
           node --check js/platformer.js
+          node --check scripts/import-model.js
+          node --check scripts/import-glb.js
           node --check js/main.js
           node --check apps/player/main.js
           node --check apps/studio/main.js

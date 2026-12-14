@@ -8,7 +8,7 @@ var assert = require('assert');
 var root = path.join(__dirname, '..');
 var sandbox = { console: console };
 vm.createContext(sandbox);
-['core.js', 'sim.js', 'rig.js', 'cloth.js', 'expression.js', 'viewmodel.js', 'platformer.js']
+['core.js', 'sim.js', 'gl.js', 'rig.js', 'cloth.js', 'expression.js', 'model.js', 'viewmodel.js', 'platformer.js']
   .forEach(function (f) { vm.runInContext(fs.readFileSync(path.join(root, 'js', f), 'utf8'), sandbox, { filename: f }); });
 var BF = sandbox.BF, VM = BF.ViewModel, P = BF.Platformer;
 assert.ok(VM && VM.create, 'BF.ViewModel loaded');
@@ -78,4 +78,75 @@ console.log('loaded viewmodel.js headless');
   console.log('ok 4 pistol pickup state');
 })();
 
+/* (5) muzzle flash + camera shake + reload FSM */
+(function () {
+  var env = VM.flashEnvelope(0, 0.09);
+  assert.ok(env.alpha < 0.01, 'flash starts dark');
+  var peak = VM.flashEnvelope(0.008, 0.09);
+  assert.ok(peak.alpha > 0.8, 'flash peaks after attack');
+  var end = VM.flashEnvelope(0.09, 0.09);
+  assert.strictEqual(end.alpha, 0, 'flash ends exactly at duration');
+  assert.ok(VM.flashEnvelope(0.045, 0.09).scale > 1, 'flash expands mid-envelope');
+
+  var sh1 = VM.createShake({ seed: 42 });
+  var sh2 = VM.createShake({ seed: 42 });
+  sh1.impulse(1); sh2.impulse(1);
+  for (var i = 0; i < 30; i++) {
+    sh1.update(1 / 60); sh2.update(1 / 60);
+    var a = sh1.sample(), b = sh2.sample();
+    assert.strictEqual(a.pos.join(','), b.pos.join(','), 'shake deterministic');
+    assert.ok(a.pos.every(isFinite) && a.rot.every(isFinite), 'shake finite');
+  }
+  assert.ok(Math.max.apply(null, sh1.sample().pos.map(Math.abs)) < 0.01, 'shake decays');
+  var off = VM.createShake({ intensity: 0 });
+  off.impulse(1); off.update(1 / 60);
+  assert.strictEqual(off.sample().pos.join(','), '0,0,0', 'reduced-motion disables shake');
+
+  var w = VM.createWeapon();
+  assert.strictEqual(w.state().ammo, 15, '15 rounds');
+  assert.strictEqual(w.fire().recoil, 1, 'fires');
+  assert.ok(w.reload(), 'R starts reload');
+  assert.strictEqual(w.fire(), null, 'cannot fire while reloading');
+  var phases = [w.state().phase];
+  for (i = 0; i < 100; i++) {
+    w.update(1 / 60);
+    var ph = w.state().phase;
+    if (phases[phases.length - 1] !== ph) phases.push(ph);
+  }
+  assert.strictEqual(phases.join('>'), 'magOut>magIn>rack>idle', 'reload phase order');
+  assert.strictEqual(w.state().ammo, 15, 'magazine refilled');
+  var w2 = VM.createWeapon();
+  for (i = 0; i < 15; i++) w2.fire();
+  assert.strictEqual(w2.fire(), null, 'empty');
+  w2.update(1 / 60);
+  assert.strictEqual(w2.state().phase, 'magOut', 'auto-reload on empty');
+  console.log('ok 5 flash envelope + deterministic shake + reload FSM');
+})();
+
+/* (6) equip toggle + listeners */
+(function () {
+  P.equipGun(false);
+  assert.strictEqual(P.toggleGun(), true, 'G toggles on');
+  assert.strictEqual(P.toggleGun(), false, 'G toggles off');
+  var changes = [];
+  var off = P.onGunChange(function (on) { changes.push(on); });
+  P.equipGun(true); P.toggleGun();
+  assert.strictEqual(changes.join(','), 'true,false', 'listeners notified');
+  off(); P.toggleGun();
+  assert.strictEqual(changes.length, 2, 'unsubscribe works');
+  assert.ok(P.mainSource(P.DEFAULT_LEVEL).indexOf('Weapon_Pistol') < 0,
+    'embedded script no longer writes floating weapon parts');
+})();
+/* (7) imported weapon asset does not become the player avatar */
+(function () {
+  var fakeAsset = { format: 'bloxit-model-1', kind: 'weapon', name: 'Pistol',
+    arrays: { pos: { type: 'f32', data: '' }, norm: { type: 'f32', data: '' },
+              uv: { type: 'f32', data: '' }, idx: { type: 'u16', data: '' } },
+    groups: [], parts: [], textures: [] };
+  sandbox.BF.Models.Pistol = fakeAsset;
+  var names = sandbox.BF.Models.assetNames();
+  assert.strictEqual(names.indexOf('Pistol'), -1, 'weapon assets excluded from avatar list');
+  delete sandbox.BF.Models.Pistol;
+  console.log('ok 7 weapon asset excluded from avatar list');
+})();
 console.log('ALL VIEWMODEL TESTS PASSED');

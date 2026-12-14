@@ -595,6 +595,11 @@ function createRenderer(canvas, opts) {
         if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
         else gl.disable(gl.BLEND);
       },
+      /* Additive-ish blending for muzzle flash / sparks (no shader change). */
+      setAdditiveBlend: function (on) {
+        if (on) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE); }
+        else gl.disable(gl.BLEND);
+      },
       beginFrame: function (o) {
         o = o || {};
         copyMat16(R._view, o.view); copyMat16(R._proj, o.proj);

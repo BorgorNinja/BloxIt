@@ -105,6 +105,22 @@ skinning design) + main-thread implementation.
 - [x] 15 JS suites (new `viewmodel` tests) + 28 native checks; Chromium
       verified FP hands/gun, fire, third-person restore, lady-like gait
 
+## Iteration 2e — held gun, shooting feel & real pistol model ✅
+
+- [x] Third-person gun now driven from the rendered skinned right hand
+      (`rig.handWorld()`), not a second canonical FK → no floating gun;
+      `Weapon_Grip` follows; **G** equip/holster toggle with listeners
+- [x] Seeded multi-part muzzle flash (core/cross/sparks/smoke), damped
+      camera shake with reduced-motion gate, recoil kick
+- [x] 15-round reload FSM (R, magOut/magIn/rack, auto-reload, ammo state),
+      running viewmodel reload animation
+- [x] Real CC BY 4.0 9mm-style pistol GLB (vinish.dev) downloaded locally;
+      `scripts/import-glb.js` → gitignored `assets/models/pistol.js`;
+      viewmodel draws the imported mesh (baked slide/mag groups) with a
+      procedural fallback; weapon assets excluded from avatar list
+- [x] 15 JS suites + 28 native checks; Chromium verified third-person held
+      gun, first-person real model, fire/reload states
+
 ## Iteration 3 — queued (next prompt)
 
 From the feature-roadmap agent (ranked) + physics-spec agent (phases):

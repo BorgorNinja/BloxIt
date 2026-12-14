@@ -281,8 +281,23 @@ Platformer.cameraTarget = function (lvl, charPos, prev) {
 
 /* ----------------------------------------------------------- model slot */
 var _hasGun = false;
-Platformer.equipGun = function (on) { _hasGun = on !== false; return _hasGun; };
+var _gunListeners = [];
+function setGunState(on) {
+  var next = !!on;
+  if (next === _hasGun) return _hasGun;
+  _hasGun = next;
+  for (var i = 0; i < _gunListeners.length; i++) {
+    try { _gunListeners[i](_hasGun); } catch (e) {}
+  }
+  return _hasGun;
+}
+Platformer.equipGun = function (on) { return setGunState(on !== false); };
+Platformer.toggleGun = function () { return setGunState(!_hasGun); };
 Platformer.hasGun = function () { return _hasGun; };
+Platformer.onGunChange = function (cb) {
+  if (typeof cb === 'function') _gunListeners.push(cb);
+  return function () { var i = _gunListeners.indexOf(cb); if (i >= 0) _gunListeners.splice(i, 1); };
+};
 var _activeRig = null;
 var _skinnedHidden = false;
 /* True when a local PMX/skinned model asset is loaded: the procedural
@@ -424,16 +439,8 @@ Platformer.mainSource = function (lvl) {
     '  var fk = Rig.forwardKinematics(rig, pose, { position: [p.x, p.y - 2.5, p.z], yaw: yaw });',
     '  for (var bn in bones) if (fk[bn]) { setCF(bones[bn], fk[bn]); }',
     '  cloth.pin(fk);',
-    '  if (Platformer.hasGun()) {',
-    '    var wp = findPart("Weapon_Pistol");',
-    '    if (wp && fk.handR) {',
-    '      var fx = Math.sin(yaw), fz = Math.cos(yaw);',
-    '      var hp = fk.handR.position;',
-    '      wp.Position = new Vector3(hp[0] + fx * 0.13, hp[1] + 0.035, hp[2] + fz * 0.13);',
-    '      var wcf = wp.CFrame; if (wcf) { wcf.yaw = yaw - 0.06; wcf.pitch = 0; wcf.roll = -0.12; }',
-    '      wp.Transparency = 0;',
-    '    }',
-    '  }',
+    '  // Weapon parts are host-driven from the RENDERED skinned hand (main.js),',
+    '  // not from this script\'s separate canonical rig — otherwise the gun floats.',
     '  world.step(dt);',
     '  for (var id in panels) { var ps = cloth.panels(id), arr = panels[id]; for (var q = 0; q < arr.length && q < ps.length; q++) setPanel(arr[q], ps[q]); }',
     '  var box = { min: new Vector3(p.x - 1, p.y - 2.5, p.z - 0.5), max: new Vector3(p.x + 1, p.y + 2.5, p.z + 0.5),',
@@ -555,9 +562,9 @@ Platformer.build = function (gameOrParent, opts) {
     }
   }
   // Third-person pistol: attached to the right hand FK when equipped.
-  part(root, 'Weapon_Pistol', [0, -30, 0], [0.16, 0.14, 0.46], [40, 42, 48],
+  part(root, 'Weapon_Pistol', [0, -30, 0], [0.10, 0.09, 0.30], [40, 42, 48],
     { material: 'Metal', anchored: true, canCollide: false, transparency: 1 });
-  part(root, 'Weapon_Grip', [0, -30, 0], [0.10, 0.20, 0.12], [35, 25, 22],
+  part(root, 'Weapon_Grip', [0, -30, 0], [0.08, 0.18, 0.10], [35, 25, 22],
     { anchored: true, canCollide: false, transparency: 1 });
   // HUD
   if (sg) {

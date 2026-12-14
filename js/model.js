@@ -331,7 +331,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     setWalk: function (phase, amount) { this._speed = num(amount, 0) * 16; },
     setHeadVisible: function () {}, // skinned head is part of the mesh
     setAnimContext: function (ctx) { this._ctx = ctx || null; },
-    draw: function (Dt) {
+    step: function (Dt) {
       if (!R || !GLM || this._disposed || this.group.visible === false) return 0;
       var dt = num(Dt, 1 / 60);
       this._time += dt;
@@ -379,7 +379,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
           placeholderCloth.step(dt);
         } catch (e) { /* best-effort */ }
       }
-      Models.computeSkinMats(GLM, asset, mapping, pose, skinMats);
+      Models.computeSkinMats(GLM, asset, mapping, pose, skinMats, globalsOut);
       Models.cpuSkin(soup, skinMats, outPos, outNorm);
       // Expression UV atlas: emotion state machine (happy jump, excited
       // run, cry when falling off the platform, surprised on landing), with
@@ -404,23 +404,45 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       }
       var uv = uvDriver.apply(weights);
       if (handle) R.updateSkinnedMesh(handle, outPos, outNorm, uv);
-      // Squash & stretch: scale the whole character around its feet.
-      // sy<1 = squashed (landing), sy>1 = stretched (jump); x/z counter-scale
-      // like a soft slime body, plus a tiny vertical bob with the spring.
+      // Cache the exact model matrix + live hand transform: third-person
+      // weapon parts are placed from this (main.js), not a separate FK.
       var sy = 1 + this._squash, sxz = 1 - this._squash * 0.42;
       var bob = this._squashVel * 0.006;
-      var model = identity16();
-      GLM.fromTRS(model,
+      if (!this._model) this._model = identity16();
+      GLM.fromTRS(this._model,
         { x: this.group.position.x, y: this.group.position.y + bob, z: this.group.position.z },
         this.group.rotation.y, 0, 0, [sxz, sy, sxz]);
+      this._pose = pose;
+      this._hand = this._worldBone('handR');
+      return pose;
+    },
+    _worldBone: function (canonical) {
+      if (!GLM || !R) return null;
+      var idx = mapping.canonToIndex && mapping.canonToIndex[canonical];
+      if (!isNum(idx) || idx < 0 || globalsOut.length < (idx + 1) * 16) return null;
+      if (!this._handScratch) this._handScratch = new Float32Array(16);
+      GLM.multiply(this._handScratch, this._model, globalsOut.subarray(idx * 16, idx * 16 + 16));
+      var m = this._handScratch;
+      function normCol(a) { var l = Math.sqrt(a[0]*a[0]+a[1]*a[1]+a[2]*a[2]) || 1; return [a[0]/l,a[1]/l,a[2]/l]; }
+      var c0 = normCol([m[0], m[1], m[2]]), c1 = normCol([m[4], m[5], m[6]]), c2 = normCol([m[8], m[9], m[10]]);
+      var Rm = [[c0[0], c1[0], c2[0]], [c0[1], c1[1], c2[1]], [c0[2], c1[2], c2[2]]];
+      var e = (BF.Rig && BF.Rig.eulerFromRotation) ? BF.Rig.eulerFromRotation(Rm) : [0, 0, 0];
+      return { position: [m[12], m[13], m[14]], yaw: e[0], pitch: e[1], roll: e[2], bone: canonical, index: idx };
+    },
+    handWorld: function (canonical) {
+      var h = (!canonical || canonical === 'handR') ? this._hand : this._worldBone(canonical);
+      return h ? { position: h.position.slice(), yaw: h.yaw, pitch: h.pitch, roll: h.roll,
+                   bone: h.bone, index: h.index } : null;
+    },
+    handTransform: function () { return this.handWorld('handR'); },
+    draw: function (Dt) {
+      if (!R || !GLM || this._disposed || this.group.visible === false) return 0;
+      if (!this._pose) this.step(Dt); // lazy fallback for non-host callers
+      var model = this._model || identity16();
       var mat = { texByKind: texByKind, texMode: 1, color: [1, 1, 1], emissive: [0.04, 0.04, 0.05], opacity: 1 };
       R.draw(geo, model, mat);
       if (faceGeo && faceGeo.groups.length) {
-        // Unlit + alpha blending for the face/overlay atlas cutouts.
         var faceMat = { texByKind: texByKind, texMode: 2, color: [1, 1, 1], opacity: 1 };
-        // Keep depth writes ON: MMD face decals sit at slightly different
-        // depths (eyes/brows in front of the face base), so depth testing
-        // must reject the farther layers instead of overpainting the eyes.
         R.setBlend(true);
         R.setDepthWrite(true);
         try { R.draw(faceGeo, model, faceMat); }
@@ -453,7 +475,10 @@ Models.injectAsset = function (path, cb) {
 };
 Models.assetNames = function () {
   var out = [];
-  for (var k in Models) if (Models[k] && typeof Models[k] === 'object' && Models[k].format === Models.VERSION) out.push(k);
+  for (var k in Models) {
+    var a = Models[k];
+    if (a && typeof a === 'object' && a.format === Models.VERSION && a.kind !== 'weapon') out.push(k);
+  }
   return out;
 };
 

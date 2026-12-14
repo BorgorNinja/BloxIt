@@ -71,6 +71,8 @@
   } catch (e) { startError('Renderer failed: ' + (e && e.message)); return; }
   // Client-only first-person hands/gun viewmodel (no network replication).
   var viewModel = BF.ViewModel && BF.ViewModel.create ? BF.ViewModel.create({ visible: false }) : null;
+  var weapon = BF.ViewModel && BF.ViewModel.createWeapon ? BF.ViewModel.createWeapon() : null;
+  var shake = BF.ViewModel && BF.ViewModel.createShake ? BF.ViewModel.createShake({ intensity: 1 }) : null;
   if (renderer.studioCam) {
     renderer.studioCam.target = new BF.Vector3(0, 2, 0);
     renderer.studioCam.yaw = 0.7; renderer.studioCam.pitch = 0.45; renderer.studioCam.dist = 40;
@@ -179,6 +181,19 @@
     addBot: addBot,
     removeBot: removeBot,
     setShadows: function (b) { shadowsOn = !!b; applyShadows(); },
+    toggleGun: function () {
+      return BF.Platformer && BF.Platformer.toggleGun ? BF.Platformer.toggleGun() : false;
+    },
+    fireGun: function () {
+      if (!viewModel || !BF.Platformer || !BF.Platformer.hasGun || !BF.Platformer.hasGun()) return false;
+      var receipt = weapon ? weapon.fire() : { recoil: 1 };
+      if (!receipt) return false;
+      viewModel.fire();
+      if (shake) shake.impulse(receipt.recoil);
+      return true;
+    },
+    reloadGun: function () { return weapon ? weapon.reload() : false; },
+    gunState: function () { return weapon ? weapon.state() : null; },
     setCamera: function (o) {
       if (!o) return;
       if (isFinite(o.yaw)) cam.yaw = o.yaw;
@@ -282,6 +297,9 @@
     if (mode === 'play') return;
     try {
       if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
+      if (weapon) weapon.reset();
+      if (shake) shake.reset();
+      weaponParts = null;
       if (BF.Scripts && BF.Scripts.init) BF.Scripts.init({ game: game, onOutput: function (lvl, msg, src) { output(lvl === 'print' ? 'print' : lvl, msg, src); } });
       server = new BF.Network.Server(game);
       localRec = server.spawnPlayer((playerName || 'Builder').slice(0, 20) || 'Builder');
@@ -316,6 +334,9 @@
   }
   function stopPlay(silent) {
     if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
+    if (weapon) weapon.reset();
+    if (shake) shake.reset();
+    weaponParts = null;
     if (mode !== 'play' && !server && !localRec) return;
     if (BF.Scripts && BF.Scripts.stopAll) { try { BF.Scripts.stopAll(); } catch (e) {} }
     if (server && server.getPlayers) {
@@ -340,6 +361,14 @@
     if (mode === 'play') {
       if (e.code === 'Enter' && !isTyping()) { e.preventDefault(); var ci = $('chatInput'); ci.focus(); }
       if (e.code === 'KeyV' && !isTyping()) { cam.firstPerson = !cam.firstPerson; output('info', cam.firstPerson ? 'First-person camera' : 'Third-person camera'); }
+      if (e.code === 'KeyG' && !isTyping() && BF.Platformer && BF.Platformer.toggleGun) {
+        e.preventDefault();
+        var on = BF.Platformer.toggleGun();
+        output('info', on ? 'Pistol equipped — V first person, click to fire, R reload' : 'Pistol holstered');
+      }
+      if (e.code === 'KeyR' && !isTyping() && weapon && weapon.reload) {
+        e.preventDefault(); weapon.reload();
+      }
       if (e.code === 'Space') e.preventDefault();
     }
   });
@@ -379,8 +408,13 @@
       if (mode === 'play') {
         if (!isTouch && !document.pointerLockElement) { maybeLockPointer(); return; }
         if (document.pointerLockElement === el && e.button === 0) {
-          if (cam.firstPerson && viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun())
-            viewModel.fire(); // client-only muzzle recoil, only when equipped
+          if (cam.firstPerson && viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()) {
+            var receipt = weapon ? weapon.fire() : { recoil: 1 };
+            if (receipt) {
+              viewModel.fire();
+              if (shake) shake.impulse(receipt.recoil);
+            }
+          }
           fireClickDetector();
         }
         return;
@@ -588,6 +622,52 @@
     }
     if (BF.Scripts && BF.Scripts.tick) BF.Scripts.tick(dt);
   }
+  /* Third-person weapon: host-driven from the rendered skinned hand.
+     The embedded platformer script no longer positions these parts. */
+  var GUN_OFFSET = (BF.ViewModel && BF.ViewModel.GUN_OFFSET) ||
+    { forward: 0.13, right: -0.01, up: 0.035, yaw: -0.06, pitch: 0, roll: -0.12 };
+  var HAND_RADIUS = 0.12;
+  var weaponParts = null;
+  function findWeaponParts() {
+    if (weaponParts && weaponParts.gun && weaponParts.grip) return weaponParts;
+    var found = { gun: null, grip: null }, all = getParts();
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].Name === 'Weapon_Pistol') found.gun = all[i];
+      else if (all[i].Name === 'Weapon_Grip') found.grip = all[i];
+    }
+    weaponParts = found;
+    return found;
+  }
+  function updateHeldGun(rig, dead) {
+    var w = findWeaponParts();
+    var carrying = !dead && !cam.firstPerson && BF.Platformer && BF.Platformer.hasGun &&
+      BF.Platformer.hasGun() && localRec && localRec.humanoid && localRec.humanoid.Health > 0;
+    var hand = carrying && rig && rig.handWorld ? rig.handWorld('handR') : null;
+    if (!hand) {
+      [w.gun, w.grip].forEach(function (p) {
+        if (!p) return;
+        if (p.Transparency !== 1) p.Transparency = 1;
+        if (p.Position && p.Position.y !== -30) p.Position = new BF.Vector3(0, -30, 0);
+      });
+      return;
+    }
+    var o = GUN_OFFSET;
+    var hcf = new BF.CFrame(new BF.Vector3(hand.position[0], hand.position[1], hand.position[2]),
+      hand.yaw, hand.pitch, hand.roll);
+    // PointToWorldSpace uses the same Ry*Rx*Rz convention as the FP viewmodel.
+    var gp = hcf.PointToWorldSpace(new BF.Vector3(o.right, o.up, o.forward + HAND_RADIUS));
+    var gy = hand.yaw + o.yaw, gpi = hand.pitch + o.pitch, gr = hand.roll + o.roll;
+    var gripP = new BF.CFrame(gp, gy, gpi, gr).PointToWorldSpace(new BF.Vector3(0, -0.11, 0.07));
+    function place(p, v) {
+      if (!p) return;
+      p.Position = v;
+      var cf = p.CFrame;
+      if (cf) { cf.yaw = gy; cf.pitch = gpi; cf.roll = gr; }
+      p.Transparency = 0;
+    }
+    place(w.gun, gp);
+    place(w.grip, gripP);
+  }
   function syncRigs(frameDt) {
     if (!server || !server.getPlayers) return;
     var alive = {};
@@ -614,6 +694,10 @@
       var dead = rec.humanoid && rec.humanoid.Health <= 0;
       if (rig.group) rig.group.visible = !dead;
       if (rec === localRec && rig.setHeadVisible) rig.setHeadVisible(!cam.firstPerson);
+      // Advance the SAME pose the renderer will draw, then place the held
+      // weapon from the rendered hand bone (no second/floating skeleton).
+      if (rig._skinned && rig.step) rig.step(frameDt);
+      if (rec === localRec) updateHeldGun(rig, dead);
     });
     Object.keys(rigs).forEach(function (k) {
       if (!alive[k]) {
@@ -664,9 +748,11 @@
           viewModel.setEquipped(BF.Platformer.hasGun());
         var lv = localRec && localRec.state && localRec.state.velocity;
         var hs2 = lv ? Math.sqrt((lv.x || 0) * (lv.x || 0) + (lv.z || 0) * (lv.z || 0)) : 0;
+        if (weapon) weapon.update(Math.min(0.05, frameMs / 1000));
         viewModel.update(Math.min(0.05, frameMs / 1000), {
           speed: hs2, jumping: !!(localRec && localRec.state && !localRec.state.grounded),
-          yawVel: lookVel[0], pitchVel: lookVel[1]
+          yawVel: lookVel[0], pitchVel: lookVel[1],
+          reload: weapon ? weapon.state() : null
         });
         renderer._viewModel = viewModel;
         if (playingFP && rigs[localRec.id] && rigs[localRec.id].group) {
@@ -681,6 +767,17 @@
           // so mouse-up still looks up). Character facing yaw is separate: atan2(vx, vz).
           if (cam.firstPerson) renderer.updatePlayerCamera(localRec.state.position, cam.yaw, cam.pitch, 'first', cam.dist);
           else renderer.updatePlayerCamera(localRec.state.position, cam.yaw, 0.35 - cam.pitch, 'third', cam.dist);
+        }
+        // Transient weapon shake: additive only, never changes cam.yaw/pitch.
+        if (shake) {
+          shake.update(Math.min(0.05, frameMs / 1000));
+          var sh = shake.sample(), camObj = renderer.camera;
+          if (camObj && camObj.position) {
+            camObj.position.x += sh.pos[0]; camObj.position.y += sh.pos[1]; camObj.position.z += sh.pos[2];
+            if (camObj.rotation) {
+              camObj.rotation.y += sh.rot[0]; camObj.rotation.x += sh.rot[1]; camObj.rotation.z += sh.rot[2];
+            }
+          }
         }
       }
       if (renderer.syncGui) {
@@ -783,6 +880,18 @@
     try {
       BF.Models.injectAsset('assets/models/mambo.js', function () {
         if (BF.Platformer && BF.Platformer.syncRigVisibility) BF.Platformer.syncRigVisibility(game);
+      });
+      // Local CC BY 4.0 9mm pistol GLB asset (gitignored). Fallback = boxes.
+      BF.Models.injectAsset('assets/models/pistol.js', function () {
+        var asset = BF.Models.Pistol;
+        if (!asset) {
+          var names = BF.Models.assetNames ? BF.Models.assetNames() : [];
+          for (var i = 0; i < names.length; i++) if (BF.Models[names[i]] && BF.Models[names[i]].kind === 'weapon') asset = BF.Models[names[i]];
+        }
+        if (asset && viewModel && BF.ViewModel.useModel && renderer._gl) {
+          try { BF.ViewModel.useModel(viewModel, asset, renderer._gl); output('info', '🎀 Imported pistol model loaded.'); }
+          catch (e) { output('warn', 'Pistol model failed to load: ' + (e && e.message)); }
+        }
       });
     } catch (e) {}
   }

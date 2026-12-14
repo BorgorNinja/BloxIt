@@ -40,6 +40,21 @@ Run: `assets/models/README.md` has the exact commands. `js/model.js`
 injects `assets/models/mambo.js` at boot via a classic `<script>` tag — no
 `fetch`, no CORS, works from `file://` and Electron's `app.asar`.
 
+## 9mm pistol model (local, CC BY 4.0)
+
+`scripts/import-glb.js` converts a locally downloaded GLB/glTF prop into a
+gitignored `assets/models/pistol.js` (`bloxit-model-1`, base64 arrays +
+data-URI textures). Recommended source: **"Pistol" by vinish.dev**,
+https://vinish.dev/free-3d-models/weapons → https://models.vinish.dev/weapons/pistol.glb,
+**CC BY 4.0** (attribution: `"Pistol" by vinish.dev, CC BY 4.0`). It has
+separate `Frame`/`Slide`/`Magazine` parts and baked textures. CC0 alternatives:
+loafbrr_1 on OpenGameArt, or Quaternius' CC0 pistol GLB. **Never commit the
+GLB, the generated JS, or any texture**; no CI step downloads one. The
+viewmodel uses the imported mesh in first person (one draw per material
+group) and falls back to procedural boxes when absent. Weapon assets are
+excluded from `Models.assetNames()` so the pistol can never become the
+player avatar.
+
 **Default avatar:** once imported, the skinned model is used for **every
 player in every game** (bundled worlds, saved places, Studio Play, Solo and
 with bots) — `main.js rigFor()` picks it for the local player and bots,

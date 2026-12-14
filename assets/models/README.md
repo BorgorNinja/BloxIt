@@ -44,6 +44,24 @@ data-URI PNGs), loaded as a classic script — no `fetch`, no CORS, works
 from `file://` and Electron. See `docs/12-PMX-MODELS.md` for the format and
 the honest limitations (toon ramps, MMD physics and IK are not ported).
 
+## 9mm pistol (local, CC BY 4.0)
+
+Download **"Pistol" by vinish.dev** from
+https://vinish.dev/free-3d-models/weapons (direct GLB:
+https://models.vinish.dev/weapons/pistol.glb), license **CC BY 4.0** —
+credit: `"Pistol" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0`.
+Then:
+
+```bash
+npm run import:glb -- --glb /path/to/pistol.glb --out assets/models/pistol.js \
+    --name Pistol --length 0.34 --forward +z \
+    --credit '"Pistol" by vinish.dev, CC BY 4.0'
+```
+
+The generated asset is gitignored and loaded automatically by `js/main.js`.
+CC0 alternatives: loafbrr_1 (OpenGameArt "pistol-5") or Quaternius' CC0
+pistol GLB. Do not commit/repackage the model or generated JS.
+
 ## Rig-only option (no mesh)
 
 `🎀 Load rig JSON…` in the Player selector loads a `bloxit-rig-1` JSON rig

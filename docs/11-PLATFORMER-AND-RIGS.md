@@ -14,7 +14,9 @@ Toolbox template; `BF.Templates.build('platformer', game)` builds it too.
 | Space | jump (`jumpPower` 30, apex ≈ 7.5 studs) |
 | Shift | sprint |
 | **V** | toggle first-person (client-only hands + pistol viewmodel) |
-| Click (first person, equipped) | fire the pistol (muzzle flash + recoil; other players still see Mambo) |
+| **G** | equip / holster the pistol (independent of pickup) |
+| Click (first person, equipped) | fire (flash, sparks, smoke, intense damped camera shake; aim unchanged) |
+| **R** | reload (15 rounds, ~1.35 s, auto-reload when empty) |
 | B / win | dancing (8-beat 120 BPM `dance` clip) |
 
 Collectibles/checkpoints/goal are AABB overlap checks in the embedded
@@ -51,12 +53,26 @@ look sway and firing recoil (depth is cleared before the viewmodel pass, so
 hands/gun occlude each other correctly but never clip into the world).
 
 The Platformer level contains a **Pistol pickup** (`Pistol01`). Touching it
-emits an `equip` event; `Platformer.equipGun(true)` / `Platformer.hasGun()`
-are sandbox globals. In third person the pistol (`Weapon_Pistol`,
-`Weapon_Grip`) follows the right-hand FK with a tuned offset so it never
-clips through her hands; in first person the same gun appears in the
-viewmodel. Restart/Stop reset the equip state. Creator scripts can call
-`Platformer.equipGun(true)`.
+emits an `equip` event; `Platformer.equipGun(true)` / `toggleGun()` /
+`hasGun()` / `onGunChange()` are sandbox globals. **G** equips/holsters
+independently of pickup. In third person the pistol parts are placed by
+`main.js` from the **rendered skinned right hand** (`rig.handWorld()`), the
+single source of truth that also skins Mambo — no floating gun. In first
+person the same gun is a camera-anchored viewmodel. Restart/Stop reset the
+equip state.
+
+**Shooting feel:** each shot fires a seeded 0.13 s muzzle flash (bright core,
+3 rotating cross spikes, 9 sparks, delayed smoke), a damped 0.35 s camera
+shake (pos+rot, muzzle climb, never changes your aim; honors reduced motion),
+and recoil kick. **R** reloads a 15-round magazine through
+`magOut (0.45s) → magIn (0.55s) → rack (0.35s)` with magazine drop/rack
+viewmodel animation and auto-reload when empty; fire is blocked while
+reloading. `BFEngine.fireGun()/reloadGun()/gunState()` are host helpers.
+
+**Real gun model:** `scripts/import-glb.js` converts a locally downloaded
+CC BY 4.0 pistol GLB (vinish.dev) into a gitignored `assets/models/pistol.js`
+with separate slide/magazine groups and textures; the viewmodel draws it
+when present and falls back to procedural boxes otherwise.
 
 ## Lady-like gait
 

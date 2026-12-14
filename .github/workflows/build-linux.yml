@@ -63,7 +63,7 @@ jobs:
                    js/scripting.js js/network.js js/templates.js js/rig.js js/cloth.js \
                    js/expression.js js/viewmodel.js js/platformer.js \
                    js/studio.js js/creator.js js/blocks.js js/selector.js js/main.js \
-                   scripts/import-model.js scripts/make-icons.js \
+                   scripts/import-model.js scripts/import-glb.js scripts/make-icons.js \
                    apps/player/main.js apps/studio/main.js; do
             node --check "$f"
           done
