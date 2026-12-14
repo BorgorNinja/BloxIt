@@ -438,6 +438,12 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     ? BF.Expressions.create(asset, { fade: 0 }) : null; // anime-style snap, no crossfade
   var rig = (BF.Rig && opts.rig) || (BF.Rig ? BF.Rig.placeholder() : null);
   var mapping = rig ? Models.boneMapping(rig, asset) : { canonToIndex: {}, missing: [], ambiguous: [] };
+  var fingerBones = [];
+  (asset.bones || []).forEach(function (b) {
+    var en = String(b.en || b.name || '');
+    var m = /^(Index|Middle|Thumb|Ring|Pinky)(?:_(\d+))?_([LR])$/.exec(en);
+    if (m) fingerBones.push({ index: b.i, role: m[1], seg: parseInt(m[2] || '1', 10), side: m[3] });
+  });
   // inverse: PMX bone index → canonical name (for pose lookup), including
   // the D/EX deform chain populated by Models.boneMapping()
   if (!mapping.poseIndex) {
@@ -483,7 +489,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     _squash: 0, _squashVel: 0, _wasGrounded: true, _landTimer: 0,
     _lastY: null, _fallTime: 0, _expression: 'neutral', _aim: false, _aimW: 0, _reloadState: null, _reloadW: 0,
     _soup: soup, _geo: geo, _handle: handle, _mapping: mapping, _animator: animator,
-    _skinMats: skinMats, _texByKind: texByKind, _cloth: cloth, _clothStats: clothStats,
+    _skinMats: skinMats, _texByKind: texByKind, _cloth: cloth, _clothStats: clothStats, _fingerBones: fingerBones,
     setWind: function (x, y, z) { if (cloth && cloth.setWind) return cloth.setWind(x, y, z); return null; },
     clothStats: function () { return cloth && cloth.stats ? cloth.stats() : null; },
     expression: function () { return this._expression || 'neutral'; },
@@ -554,6 +560,19 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
           placeholderCloth.pin(fk);
           placeholderCloth.step(dt);
         } catch (e) { /* best-effort */ }
+      }
+      // Finger rigging: curl PMX finger bones around the grip (and support
+      // fingers under the frame with the left hand) while aiming/reloading.
+      var curlAmt = Math.max(this._aimW || 0, this._reloadW || 0);
+      if (curlAmt > 0.01) {
+        for (var fi = 0; fi < fingerBones.length; fi++) {
+          var fb = fingerBones[fi];
+          var amt = fb.role === 'Thumb' ? curlAmt * 0.45
+                                      : curlAmt * (fb.seg === 1 ? 0.85 : 1.05);
+          var prevE = mapping.extraRot[fb.index] || [0, 0, 0];
+          mapping.extraRot[fb.index] = [prevE[0], prevE[1] + amt,
+            prevE[2] + (fb.role === 'Thumb' ? curlAmt * 0.25 : 0)];
+        }
       }
       Models.computeSkinMats(GLM, asset, mapping, pose, skinMats, globalsOut);
       Models.cpuSkin(soup, skinMats, outPos, outNorm);
