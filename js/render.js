@@ -2167,7 +2167,8 @@ Renderer.prototype.render = function () {
     try {
       BF.ViewModel.draw(R, GLM, this._viewModel, {
         x: this._camPos.x, y: this._camPos.y, z: this._camPos.z,
-        yaw: this.playerCam.yaw, pitch: this.playerCam.pitch
+        yaw: this.camera.rotation ? this.camera.rotation.y : this.playerCam.yaw,
+        pitch: this.camera.rotation ? this.camera.rotation.x : this.playerCam.pitch
       });
     } catch (e) { /* viewmodel is best-effort */ }
   }

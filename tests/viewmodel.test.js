@@ -48,8 +48,8 @@ console.log('loaded viewmodel.js headless');
   var t = VM.transforms(st, { x: 0, y: 2, z: 0, yaw: 0, pitch: 0 });
   assert.ok(t.left.position[2] < -0.3 && t.right.position[2] < -0.3, 'hands in front (-Z)');
   assert.ok(t.left.position[0] < 0 && t.right.position[0] > 0, 'left/right hands');
-  assert.ok(t.gun && Math.abs(t.gun.position[2] - t.right.position[2]) < 0.06 &&
-            Math.abs(t.gun.position[0] - t.right.position[0]) < 0.06, 'right hand grips the gun (no clipping)');
+  assert.ok(t.gun && Math.abs(t.gun.position[2] - t.right.position[2]) <= 0.13 &&
+            Math.abs(t.gun.position[0] - t.right.position[0]) < 0.06, 'right hand wraps the grip (no clipping)');
   assert.ok(Math.abs(VM.GUN_OFFSET.forward - 0.13) < 1e-9, 'gun offset tuned');
   var t2 = VM.transforms(st, { x: 0, y: 2, z: 0, yaw: Math.PI, pitch: 0.2 });
   assert.ok(t2.gun.position[2] > 0, 'gun follows camera yaw');

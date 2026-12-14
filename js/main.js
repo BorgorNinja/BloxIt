@@ -349,6 +349,11 @@
     if (weapon) weapon.reset();
     if (shake) shake.reset();
     weaponParts = null; aimBlend = 0; setAim(false);
+    // Park weapon parts so they don't freeze visibly in Studio after a stop.
+    var wp0 = findWeaponParts();
+    [wp0.gun, wp0.grip, wp0.slide].forEach(function (p) {
+      if (p) { try { p.Transparency = 1; p.Position = new BF.Vector3(0, -30, 0); } catch (e) {} }
+    });
     if (renderer.camera && renderer.camera.fov) { renderer.camera.fov = ADS.baseFov; if (renderer.camera.updateProjectionMatrix) renderer.camera.updateProjectionMatrix(); }
     if (mode !== 'play' && !server && !localRec) return;
     if (BF.Scripts && BF.Scripts.stopAll) { try { BF.Scripts.stopAll(); } catch (e) {} }
@@ -423,7 +428,7 @@
         if (!isTouch && !document.pointerLockElement) { maybeLockPointer(); return; }
         if (e.button === 2) { e.preventDefault(); setAim(true); return; }
         if (document.pointerLockElement === el && e.button === 0) {
-          if (cam.firstPerson && viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()) {
+          if (viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()) {
             var receipt = weapon ? weapon.fire() : { recoil: 1 };
             if (receipt) {
               viewModel.fire();
@@ -667,26 +672,51 @@
       });
       return;
     }
+    // The hand bone frame is heavily rolled (palm sideways): using it
+    // verbatim puts the gun's "up" pointing down. Flip X-rotation by π so
+    // gun muzzles forward (-Z), gun up is world up, and the grip drops
+    // into the palm. Axes come from the rendered hand matrix.
     var o = GUN_OFFSET;
-    var hcf = new BF.CFrame(new BF.Vector3(hand.position[0], hand.position[1], hand.position[2]),
-      hand.yaw, hand.pitch, hand.roll);
-    // PointToWorldSpace uses the same Ry*Rx*Rz convention as the FP viewmodel.
-    var gp = hcf.PointToWorldSpace(new BF.Vector3(o.right, o.up, o.forward + HAND_RADIUS));
-    var gy = hand.yaw + o.yaw, gpi = hand.pitch + o.pitch, gr = hand.roll + o.roll;
-    var gripP = new BF.CFrame(gp, gy, gpi, gr).PointToWorldSpace(new BF.Vector3(0, -0.11, 0.07));
+    var hp = hand.position;
+    var gx, gyv, gz;
+    if (hand.axes) {
+      gx = hand.axes.x;
+      gyv = [-hand.axes.y[0], -hand.axes.y[1], -hand.axes.y[2]];
+      gz = [-hand.axes.z[0], -hand.axes.z[1], -hand.axes.z[2]];
+    } else {
+      return;
+    }
+    function ax(axs, s) { return [axs[0] * s, axs[1] * s, axs[2] * s]; }
+    function add3(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+    function combine(base, terms) {
+      var p = base.slice();
+      for (var ti = 0; ti < terms.length; ti++) {
+        var t = terms[ti], d = ax(t[0], t[1]);
+        p = add3(p, d);
+      }
+      return p;
+    }
+    // Gun center: slightly up (gun +Y) and forward (gun -Z) from the wrist,
+    // so the grip sits inside the palm instead of below it.
+    var gpArr = combine(hp, [[gyv, 0.06], [gz, -0.08 + o.up * 0.0]]);
+    var Rm = [[gx[0], gyv[0], gz[0]], [gx[1], gyv[1], gz[1]], [gx[2], gyv[2], gz[2]]];
+    var ge = (BF.Rig && BF.Rig.eulerFromRotation) ? BF.Rig.eulerFromRotation(Rm) : [hand.yaw, hand.pitch, hand.roll];
+    var gy2 = ge[0] + o.yaw, gpi = ge[1] + o.pitch - cam.pitch * aimBlend, gr = ge[2] + o.roll;
+    var gp = new BF.Vector3(gpArr[0], gpArr[1], gpArr[2]);
+    var gripArr = combine(gpArr, [[gyv, -0.11], [gz, 0.07]]);
+    var gripP = new BF.Vector3(gripArr[0], gripArr[1], gripArr[2]);
     function place(p, v) {
       if (!p) return;
       p.Position = v;
       var cf = p.CFrame;
-      if (cf) { cf.yaw = gy; cf.pitch = gpi; cf.roll = gr; }
+      if (cf) { cf.yaw = gy2; cf.pitch = gpi; cf.roll = gr; }
       p.Transparency = 0;
     }
     place(w.gun, gp);
     place(w.grip, gripP);
-    var gunCF = new BF.CFrame(gp, gy, gpi, gr);
     var sb = (viewModel && viewModel.state) ? num2(viewModel.state().slideBack, 0) : 0;
-    var slideP = gunCF.PointToWorldSpace(new BF.Vector3(0, 0.045, SLIDE.restZ + SLIDE.travel * sb));
-    place(w.slide, slideP);
+    var slideArr = combine(gpArr, [[gyv, 0.045], [gz, SLIDE.restZ + SLIDE.travel * sb]]);
+    place(w.slide, new BF.Vector3(slideArr[0], slideArr[1], slideArr[2]));
   }
   function num2(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
   function syncRigs(frameDt) {
@@ -700,7 +730,17 @@
       var hs = vel ? Math.hypot(vel.x || 0, vel.z || 0) : 0;
       rigPhase[rec.id] = (rigPhase[rec.id] || 0) + frameDt * (2 + hs * 0.55);
       var amt = Math.max(0, Math.min(1, hs / 14));
-      if (rig.update) rig.update(pos, rec.yaw || 0);
+      // While aiming the character faces the CAMERA forward, not movement.
+      var faceYaw = rec.yaw || 0;
+      if (rec === localRec && aiming) {
+        var want = cam.yaw + Math.PI;
+        var cur = faceYaw;
+        var diff = want - cur;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        faceYaw = cur + diff * Math.min(1, frameDt * 10);
+      }
+      if (rig.update) rig.update(pos, faceYaw);
       if (rig.setWalk) rig.setWalk(rigPhase[rec.id], amt);
       // Feed real character state to the skinned model's animator: idle,
       // walk (speed), jump (airborne) and land clips + squash bounce.

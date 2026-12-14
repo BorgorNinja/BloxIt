@@ -65,8 +65,11 @@ equip state.
 **Two-handed grip:** when equipped, `main.js` calls `rig.setAimPose(true)`
 and the skinned Mambo blends both arms into a two-handed pistol hold over
 0.15 s (`BF.Models.AIM_POSE`, verified against the real PMX FK so hands land
-in front of the oversized head). The gun follows `rig.handWorld('handR')`,
-the same pose used to skin the mesh.
+in front of the oversized head). The gun follows `rig.handWorld('handR')` —
+including its bone **axes** — with a π-flip about the hand X axis so the
+gun's up is world up and the grip drops into the palm (verified: grip center
+≈0.05 studs from the hand bone). While right-mouse aiming in third person
+the character faces the camera forward and the gun pitch follows your look.
 
 **Slide rack:** each shot cocks the slide back over 0.12 s (`VM.SLIDE`:
 `restZ=-0.16`, `travel=0.075`); first person offsets the slide box / imported

@@ -451,12 +451,14 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       var c0 = normCol([m[0], m[1], m[2]]), c1 = normCol([m[4], m[5], m[6]]), c2 = normCol([m[8], m[9], m[10]]);
       var Rm = [[c0[0], c1[0], c2[0]], [c0[1], c1[1], c2[1]], [c0[2], c1[2], c2[2]]];
       var e = (BF.Rig && BF.Rig.eulerFromRotation) ? BF.Rig.eulerFromRotation(Rm) : [0, 0, 0];
-      return { position: [m[12], m[13], m[14]], yaw: e[0], pitch: e[1], roll: e[2], bone: canonical, index: idx };
+      return { position: [m[12], m[13], m[14]], yaw: e[0], pitch: e[1], roll: e[2], bone: canonical, index: idx,
+               axes: { x: c0.slice(), y: c1.slice(), z: c2.slice() } };
     },
     handWorld: function (canonical) {
       var h = (!canonical || canonical === 'handR') ? this._hand : this._worldBone(canonical);
       return h ? { position: h.position.slice(), yaw: h.yaw, pitch: h.pitch, roll: h.roll,
-                   bone: h.bone, index: h.index } : null;
+                   bone: h.bone, index: h.index,
+                   axes: h.axes ? { x: h.axes.x.slice(), y: h.axes.y.slice(), z: h.axes.z.slice() } : null } : null;
     },
     handTransform: function () { return this.handWorld('handR'); },
     draw: function (Dt) {

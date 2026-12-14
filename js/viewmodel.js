@@ -27,7 +27,7 @@ VM.GUN = {
   flash: [1.0, 0.82, 0.30]
 };
 /* Where the pistol sits relative to the right hand (studs, camera space). */
-VM.GUN_OFFSET = { forward: 0.13, right: -0.01, up: 0.035, yaw: -0.06, pitch: 0.0, roll: -0.12 };
+VM.GUN_OFFSET = { forward: 0.13, right: -0.01, up: 0.035, yaw: 0.06, pitch: 0.0, roll: -0.12 };
 
 /* Seeded LCG (same family as js/gl.js), so flash/shake are deterministic. */
 VM.createRng = function (seed) {
@@ -36,12 +36,17 @@ VM.createRng = function (seed) {
 };
 VM.FLASH = { duration: 0.13, attack: 0.008, muzzleForward: 0.32, muzzleUp: 0.045, sparks: 9, smoke: 3 };
 VM.WEAPON = { capacity: 15, magOut: 0.45, magIn: 0.55, rack: 0.35 };
-VM.SLIDE = { restZ: -0.16, travel: 0.075, duration: 0.12 };
+/* Slide offset is MUZZLE-POSITIVE in both FP (at oz) and TP (gun local +Z
+   after the hand-frame flip): rest near body center, recoil = -travel. */
+VM.SLIDE = { restZ: -0.01, travel: 0.075, duration: 0.12 };
 VM.ADS = { fov: 52, baseFov: 70, zoom: 0.30, sway: 0.70, shake: 0.60,
-           bob: 0.80, blend: 0.12, leftX: -0.05, rightX: 0.05, handUp: -0.10,
-           gunRight: 0.00, gunUp: 0.02, gunForward: 0.18, recoilScale: 0.60 };
+           bob: 0.80, blend: 0.12, leftX: 0.00, rightX: 0.0, handUp: -0.10,
+           gunRight: -0.05, gunUp: 0.01, gunForward: 0.18, recoilScale: 0.60 };
 VM.adsFov = function (a) { return VM.ADS.baseFov + (VM.ADS.fov - VM.ADS.baseFov) * clamp(num(a, 0), 0, 1); };
-VM.adsDist = function (d, a) { return Math.max(4, num(d, 14) * (1 - VM.ADS.zoom * clamp(num(a, 0), 0, 1))); };
+VM.adsDist = function (d, a) {
+  var base = Math.max(2, num(d, 14));
+  return Math.min(base, Math.max(2, base * (1 - VM.ADS.zoom * clamp(num(a, 0), 0, 1))));
+};
 VM.adsShake = function (a) { return 1 - VM.ADS.shake * clamp(num(a, 0), 0, 1); };
 
 /* Pure flash envelope: fast attack, smooth decay, exactly 0 at duration. */
@@ -228,6 +233,7 @@ VM.transforms = function (st, camera, opts) {
     // ADS centers/raises the hands and gun; recoil is reduced while aiming.
     dx += ((side < 0 ? VM.ADS.leftX : VM.ADS.rightX) - dx) * aim;
     dy += (VM.ADS.handUp - dy) * aim;
+    if (side < 0) dz += (0.60 - dz) * aim; // left hand moves up to support the gun
     var p = vadd(pos, vscale(b.forward, dz - recoil * 0.06));
     p = vadd(p, vscale(b.right, dx + sway[0]));
     p = vadd(p, vscale(b.up, dy + bob + sway[1] + recoil * 0.015));
@@ -251,13 +257,16 @@ VM.transforms = function (st, camera, opts) {
     var gp = vadd(right.position, vscale(b.forward, g.forward - recoil * 0.05));
     gp = vadd(gp, vscale(b.right, g.right));
     gp = vadd(gp, vscale(b.up, g.up));
+    var gyaw = yaw + g.yaw * (1 - aim), gripPitch = pitch + g.pitch, gripRoll = g.roll * (1 - aim);
     out.gun = {
-      position: gp, yaw: yaw + g.yaw, pitch: pitch + g.pitch, roll: g.roll
+      position: gp, yaw: gyaw, pitch: gripPitch, roll: gripRoll
     };
-    // Right hand grips the pistol: slightly forward and lower.
+    // Right hand WRAPS the grip: back toward the wrist and slightly down.
+    var gripPos = vadd(gp, vscale(b.forward, -0.12));
+    gripPos = vadd(gripPos, vscale(b.up, -0.04));
     out.right = {
-      position: vadd(gp, vscale(b.up, -0.045)),
-      yaw: yaw + g.yaw, pitch: pitch + g.pitch, roll: g.roll
+      position: gripPos,
+      yaw: gyaw, pitch: gripPitch, roll: gripRoll
     };
   }
   return out;
@@ -330,7 +339,7 @@ VM.draw = function (R, GLM, st, camera, opts) {
   part(t.left, [0.13, 0.15, 0.18], VM.SLEEVE);
   part(at(t.left, 0, -0.09, -0.03), [0.12, 0.14, 0.13], VM.SKIN);
   part(t.right, [0.13, 0.15, 0.18], VM.SLEEVE);
-  part(at(t.right, 0, -0.08, -0.02), [0.12, 0.14, 0.13], VM.SKIN);
+  part(at(t.right, 0, -0.04, 0), [0.12, 0.14, 0.13], VM.SKIN);
   if (t.gun) {
     var g = t.gun, c = VM.GUN;
     if (st._gunGeo) {
@@ -352,23 +361,24 @@ VM.draw = function (R, GLM, st, camera, opts) {
     }
     function gunPart(ox, oy, oz, size, color) { part(at(g, ox, oy, oz), size, color); }
     if (!st._gunGeo) {
+      // at() oz is MUZZLE-POSITIVE here; slide recoils toward the shooter (-travel).
       gunPart(0, 0, 0, [0.10, 0.09, 0.30], c.body);
       var sbBox = clamp(num(st.slideBack, 0), 0, 1);
-      gunPart(0, 0.045, VM.SLIDE.restZ + VM.SLIDE.travel * sbBox, [0.10, 0.05, 0.26], c.slide);
-      gunPart(0, -0.11, 0.07, [0.08, 0.18, 0.10], c.grip);
-      gunPart(0, 0.09, -0.26, [0.035, 0.03, 0.04], c.sight);
+      gunPart(0, 0.045, VM.SLIDE.restZ - VM.SLIDE.travel * sbBox, [0.10, 0.05, 0.26], c.slide);
+      gunPart(0, -0.11, -0.10, [0.08, 0.18, 0.10], c.grip);
+      gunPart(0, 0.09, 0.13, [0.035, 0.03, 0.04], c.sight);
     }
     // Magazine drops / reappears during reload.
     if (st.reload && st.reload.reloading) {
       var rp = st.reload.progress || 0;
       var drop = st.reload.phase === 'magOut' ? rp * 0.30 :
                  (st.reload.phase === 'magIn' ? (1 - rp) * 0.30 : 0);
-      if (drop > 0.01) gunPart(0, -0.11 - drop, 0.07 + drop * 0.3, [0.08, 0.18, 0.10], c.grip);
+      if (drop > 0.01) gunPart(0, -0.11 - drop, -0.10 - drop * 0.3, [0.08, 0.18, 0.10], c.grip);
     }
     // Realistic + flashy muzzle flash: core, cross spikes, sparks, smoke.
     if (st.flash && st.flash.active) {
       var env = VM.flashEnvelope(st.flash.t, VM.FLASH.duration);
-      var muzzle = at(g, 0, VM.FLASH.muzzleUp, -VM.FLASH.muzzleForward);
+      var muzzle = at(g, 0, VM.FLASH.muzzleUp, VM.FLASH.muzzleForward);
       if (R.setAdditiveBlend) R.setAdditiveBlend(true); else R.setBlend(true);
       R.setDepthWrite(false);
       function flashPart(spec, size, color, alpha) {
