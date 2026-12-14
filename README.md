@@ -21,12 +21,14 @@ Opening `index.html` directly from disk also works (everything is local files).
 | `index.html` | Shell: start screen, HUD, chat, touch controls, script load order |
 | `js/core.js` | Data model: `Instance` hierarchy, `Vector3/CFrame/Color3/UDim2`, signals, save/load serialization |
 | `js/physics.js` | AABB physics: gravity, character controller, raycast, `Touched` contacts |
+| `js/sim.js` | Unified simulation: rigid solids (sphere/box/capsule, friction, restitution, springs), cellular liquids/gases/powders, fire + heat, buoyancy, particles, verlet cloth/ropes (`BF.Sim`) |
+| `native/bloxit_sim.hpp` + `native/src/main.cpp` | Browser-free C++17 mirror of `js/sim.js`: `bloxit-native` terminal physics playground (`--demo`, `--selftest`, `--headless`) |
 | `js/perf.js` | Performance: frustum/distance culling, LOD tiers, chunk spatial hash, physics sleep, dynamic resolution |
 | `js/gl.js` | From-scratch raw WebGL1 core: shaders, geometry, textures (zero dependencies, no external 3D library) |
 | `js/render.js` | BloxIt renderer on top of `js/gl.js` (raw WebGL1, written from scratch): procedural textures, part meshes, avatar rigs, player GUI, LOD geometry pooling |
 | `js/scripting.js` | Sandboxed creator scripts (await `wait()`, Heartbeat, templates) |
 | `js/network.js` | Authoritative server simulation, bot players, chat, share codes, WebSocket transport interface |
-| `js/templates.js` | Ready-made creations: baseplate, obby, house, button door, kill brick, lava, showcase world |
+| `js/templates.js` | Ready-made creations: baseplate, obby, house, button door, kill brick, lava, showcase world, **Physics Lab** (live solid/liquid/gas sim) |
 | `js/studio.js` + `css/studio.css` | Roblox-Studio-like editor: Explorer tree, Properties, Toolbox, script editor, Output |
 | `js/main.js` | Integrator: fixed-timestep loop, input/cameras, Play/Stop, HUD/chat, perf wiring |
 
@@ -87,10 +89,27 @@ creator scripts, not a hardened security boundary.
 - **Pooled geometry/materials**, 128px procedural textures, capped with eviction; ≤512MB working-set target
 - Quality presets in the start screen: **Performance / Balanced / Ultra**
 
+## Linux / native builds
+
+GitHub Actions (`.github/workflows/build-linux.yml`) builds installable Linux
+apps on every push to `main`: Electron AppImage/.deb/tar.gz for Player &
+Studio, the browser-free `bloxit-native` binary (+.deb), and the one-setup
+bundle `BloxIt-Linux-x64.tar.gz` (`./install-linux.sh`), all published to the
+rolling `latest` Release with checksums. See [docs/NATIVE-LINUX.md](docs/NATIVE-LINUX.md).
+
+```bash
+make -C native test           # native 28-check selftest (g++ only)
+./native/bloxit-native --demo # terminal solid/liquid/gas playground
+```
+
+Physics API: [docs/10-SIMULATION-PHYSICS.md](docs/10-SIMULATION-PHYSICS.md).
+Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Tests
 
 ```bash
-node bloxit/tests/run_all.js   # 8 suites: physics, perf, scripting, network, templates, blocks, glmath, selector
+node tests/run_all.js   # 9 suites: physics, sim, perf, scripting, network, templates, blocks, glmath, selector
+./native/bloxit-native --selftest
 ```
 
 ## Honest scope
