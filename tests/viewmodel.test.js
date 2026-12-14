@@ -149,4 +149,28 @@ console.log('loaded viewmodel.js headless');
   delete sandbox.BF.Models.Pistol;
   console.log('ok 7 weapon asset excluded from avatar list');
 })();
+/* (8) slide recoil + ADS */
+(function () {
+  var st = VM.create({ visible: true, equipped: true });
+  var rec = st.fire();
+  assert.ok(rec && st.state().slideBack === 1, 'fire cocks the slide');
+  for (var i = 0; i < 5; i++) st.update(1 / 60, {});
+  var sb = st.state().slideBack;
+  assert.ok(sb > 0 && sb < 1, 'slide returns over time: ' + sb);
+  for (i = 0; i < 10; i++) st.update(1 / 60, {});
+  assert.strictEqual(st.state().slideBack, 0, 'slide fully returns');
+  assert.strictEqual(VM.adsFov(0), 70);
+  assert.strictEqual(VM.adsFov(1), 52);
+  assert.ok(Math.abs(VM.adsDist(14, 1) - 9.8) < 1e-9, 'ADS zoom distance');
+  assert.ok(VM.adsShake(1) < 1, 'ADS reduces shake');
+  var st2 = VM.create({ visible: true, equipped: true });
+  st2.setAiming(true);
+  for (i = 0; i < 30; i++) st2.update(1 / 60, { yawVel: 1 });
+  var cam = { x: 0, y: 2, z: 0, yaw: 0, pitch: 0 };
+  var hip = VM.transforms(VM.create({ equipped: true }), cam, {});
+  var ads = VM.transforms(st2, cam, {});
+  assert.ok(Math.abs(ads.gun.position[0]) < Math.abs(hip.gun.position[0]), 'ADS centers gun');
+  assert.ok(ads.gun.position[1] > hip.gun.position[1], 'ADS raises gun');
+  console.log('ok 8 slide cock + ADS transforms/helpers');
+})();
 console.log('ALL VIEWMODEL TESTS PASSED');

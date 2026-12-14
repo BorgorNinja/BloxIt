@@ -17,6 +17,7 @@ Toolbox template; `BF.Templates.build('platformer', game)` builds it too.
 | **G** | equip / holster the pistol (independent of pickup) |
 | Click (first person, equipped) | fire (flash, sparks, smoke, intense damped camera shake; aim unchanged) |
 | **R** | reload (15 rounds, ~1.35 s, auto-reload when empty) |
+| **Right mouse (hold)** | ADS aim: gun centered/raised, FOV 70→52, camera dist ×0.70, reduced sway/shake |
 | B / win | dancing (8-beat 120 BPM `dance` clip) |
 
 Collectibles/checkpoints/goal are AABB overlap checks in the embedded
@@ -61,13 +62,26 @@ single source of truth that also skins Mambo — no floating gun. In first
 person the same gun is a camera-anchored viewmodel. Restart/Stop reset the
 equip state.
 
+**Two-handed grip:** when equipped, `main.js` calls `rig.setAimPose(true)`
+and the skinned Mambo blends both arms into a two-handed pistol hold over
+0.15 s (`BF.Models.AIM_POSE`, verified against the real PMX FK so hands land
+in front of the oversized head). The gun follows `rig.handWorld('handR')`,
+the same pose used to skin the mesh.
+
+**Slide rack:** each shot cocks the slide back over 0.12 s (`VM.SLIDE`:
+`restZ=-0.16`, `travel=0.075`); first person offsets the slide box / imported
+GLB mesh, third person moves the `Weapon_Slide` part from the gun CFrame.
+The reload `rack` phase also cycles the slide.
+
 **Shooting feel:** each shot fires a seeded 0.13 s muzzle flash (bright core,
 3 rotating cross spikes, 9 sparks, delayed smoke), a damped 0.35 s camera
 shake (pos+rot, muzzle climb, never changes your aim; honors reduced motion),
 and recoil kick. **R** reloads a 15-round magazine through
 `magOut (0.45s) → magIn (0.55s) → rack (0.35s)` with magazine drop/rack
 viewmodel animation and auto-reload when empty; fire is blocked while
-reloading. `BFEngine.fireGun()/reloadGun()/gunState()` are host helpers.
+reloading. `BFEngine.fireGun()/reloadGun()/gunState()/setAiming()/isAiming()/getAimBlend()`
+are host helpers. ADS is eased 0.12 s in/out, auto-releases on holster,
+pointer-unlock, window blur and Stop, and reduces sway by 70% and shake by 60%.
 
 **Real gun model:** `scripts/import-glb.js` converts a locally downloaded
 CC BY 4.0 pistol GLB (vinish.dev) into a gitignored `assets/models/pistol.js`

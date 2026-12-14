@@ -18,6 +18,24 @@
 var BF = global.BF || (global.BF = {});
 var Models = BF.Models || (BF.Models = {});
 Models.VERSION = 'bloxit-model-1';
+/* Two-handed pistol grip in CANONICAL pose space (before poseScale/armCap).
+   Verified against the real PMX FK: hands land in front of the head. */
+Models.AIM_BLEND = 0.15;
+Models.AIM_POSE = {
+  upperArmR: [-0.60, 0.33, 0.60], lowerArmR: [-0.58, 0.41, 0.60], handR: [0.33, 0.60, 0.00],
+  upperArmL: [0.60, -0.60, 0.25], lowerArmL: [0.60, -0.35, -0.13], handL: [0.00, 0.02, 0.02]
+};
+Models.applyAimPose = function (pose, w) {
+  w = clamp(num(w, 0), 0, 1);
+  if (w <= 0) return pose;
+  for (var k in Models.AIM_POSE) {
+    var t = Models.AIM_POSE[k];
+    var bp = pose[k] || (pose[k] = { r: [0, 0, 0], p: [0, 0, 0], s: [1, 1, 1] });
+    var r = bp.r || [0, 0, 0];
+    bp.r = [r[0] + (t[0] - r[0]) * w, r[1] + (t[1] - r[1]) * w, r[2] + (t[2] - r[2]) * w];
+  }
+  return pose;
+};
 var _dancing = false;
 Models.setDancing = function (on) { _dancing = !!on; return _dancing; };
 Models.isDancing = function () { return _dancing; };
@@ -315,7 +333,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     _speed: 0, _dance: false, _ctx: null, _time: 0,
     // Slime-like squash/stretch spring (bounce on landing + jump takeoff)
     _squash: 0, _squashVel: 0, _wasGrounded: true, _landTimer: 0,
-    _lastY: null, _fallTime: 0, _expression: 'neutral',
+    _lastY: null, _fallTime: 0, _expression: 'neutral', _aim: false, _aimW: 0,
     _soup: soup, _geo: geo, _handle: handle, _mapping: mapping, _animator: animator,
     _skinMats: skinMats, _texByKind: texByKind, _cloth: cloth, _clothStats: clothStats,
     setWind: function (x, y, z) { if (cloth && cloth.setWind) return cloth.setWind(x, y, z); return null; },
@@ -331,6 +349,7 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     setWalk: function (phase, amount) { this._speed = num(amount, 0) * 16; },
     setHeadVisible: function () {}, // skinned head is part of the mesh
     setAnimContext: function (ctx) { this._ctx = ctx || null; },
+    setAimPose: function (on) { this._aim = !!on; return this._aim; },
     step: function (Dt) {
       if (!R || !GLM || this._disposed || this.group.visible === false) return 0;
       var dt = num(Dt, 1 / 60);
@@ -360,6 +379,11 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
         dead: !!ctx.dead
       };
       var pose = animator ? animator.update(dt, animCtx) : {};
+      // Two-handed grip blends in over 0.15s when a gun is equipped.
+      var aimTarget = this._aim ? 1 : 0, aw = num(Models.AIM_BLEND, 0.15);
+      var stepAim = dt / Math.max(0.01, aw);
+      this._aimW = clamp(this._aimW + clamp((aimTarget - this._aimW) * stepAim, -stepAim, stepAim), 0, 1);
+      Models.applyAimPose(pose, this._aimW);
       // Clothing physics: verlet chains pinned to the animated skeleton.
       // extraRot is cleared each frame, then filled with bone-local sway
       // deltas that the FK/skin pass applies (children inherit rotations).

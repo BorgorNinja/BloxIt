@@ -36,6 +36,13 @@ VM.createRng = function (seed) {
 };
 VM.FLASH = { duration: 0.13, attack: 0.008, muzzleForward: 0.32, muzzleUp: 0.045, sparks: 9, smoke: 3 };
 VM.WEAPON = { capacity: 15, magOut: 0.45, magIn: 0.55, rack: 0.35 };
+VM.SLIDE = { restZ: -0.16, travel: 0.075, duration: 0.12 };
+VM.ADS = { fov: 52, baseFov: 70, zoom: 0.30, sway: 0.70, shake: 0.60,
+           bob: 0.80, blend: 0.12, leftX: -0.05, rightX: 0.05, handUp: -0.10,
+           gunRight: 0.00, gunUp: 0.02, gunForward: 0.18, recoilScale: 0.60 };
+VM.adsFov = function (a) { return VM.ADS.baseFov + (VM.ADS.fov - VM.ADS.baseFov) * clamp(num(a, 0), 0, 1); };
+VM.adsDist = function (d, a) { return Math.max(4, num(d, 14) * (1 - VM.ADS.zoom * clamp(num(a, 0), 0, 1))); };
+VM.adsShake = function (a) { return 1 - VM.ADS.shake * clamp(num(a, 0), 0, 1); };
 
 /* Pure flash envelope: fast attack, smooth decay, exactly 0 at duration. */
 VM.flashEnvelope = function (t, duration) {
@@ -139,21 +146,26 @@ VM.create = function (opts) {
     time: 0, bob: 0, sway: [0, 0], recoil: 0, equipped: !!opts.equipped,
     visible: !!opts.visible, fireTimer: 0, kick: [0, 0, 0],
     reload: null, flash: { t: VM.FLASH.duration, active: false, parts: [], phase: 0 },
+    aim: 0, aiming: false, slideBack: 0,
     _seed: num(opts.seed, 0x9e3779b9) >>> 0
   };
   st.update = function (dt, ctx) {
     dt = clamp(num(dt, 0), 0, 0.05);
     ctx = ctx || {};
     st.time += dt;
+    var aimTarget = st.aiming ? 1 : 0;
+    st.aim += (aimTarget - st.aim) * Math.min(1, dt / VM.ADS.blend);
     var speed = Math.max(0, num(ctx.speed, 0));
     var move = clamp(speed / 16, 0, 1);
-    // Gentle walking bob + a small landing dip.
-    var bobAmp = 0.018 * move + (ctx.jumping ? 0.012 : 0);
+    // Gentle walking bob + a small landing dip (reduced while aiming).
+    var bobAmp = (0.018 * move + (ctx.jumping ? 0.012 : 0)) * (1 - VM.ADS.bob * st.aim);
     st.bob = Math.sin(st.time * 10.5) * bobAmp;
-    var targetSway = [clamp(num(ctx.yawVel, 0) * -0.05, -0.06, 0.06),
-                      clamp(num(ctx.pitchVel, 0) * -0.04, -0.05, 0.05)];
-    st.sway[0] += (targetSway[0] - st.sway[0]) * Math.min(1, dt * 9);
-    st.sway[1] += (targetSway[1] - st.sway[1]) * Math.min(1, dt * 9);
+    var swayK = 1 - VM.ADS.sway * st.aim;
+    var targetSway = [clamp(num(ctx.yawVel, 0) * -0.05, -0.06, 0.06) * swayK,
+                      clamp(num(ctx.pitchVel, 0) * -0.04, -0.05, 0.05) * swayK];
+    var smooth = Math.min(1, dt * (9 + 9 * st.aim));
+    st.sway[0] += (targetSway[0] - st.sway[0]) * smooth;
+    st.sway[1] += (targetSway[1] - st.sway[1]) * smooth;
     st.recoil *= Math.exp(-11 * dt);
     if (st.fireTimer > 0) st.fireTimer = Math.max(0, st.fireTimer - dt);
     if (st.flash.active) {
@@ -161,10 +173,12 @@ VM.create = function (opts) {
       if (st.flash.t >= VM.FLASH.duration) { st.flash.active = false; st.flash.parts.length = 0; }
     }
     st.reload = ctx.reload || null;
+    st.slideBack = Math.max(0, st.slideBack - dt / VM.SLIDE.duration);
+    if (st.reload && st.reload.phase === 'rack') st.slideBack = Math.max(st.slideBack, 1 - (st.reload.progress || 0));
     return st;
   };
   st.fire = function () {
-    st.recoil = 1; st.fireTimer = 0.07;
+    st.recoil = 1; st.fireTimer = 0.07; st.slideBack = 1;
     var rng = VM.createRng((st._seed = (Math.imul(st._seed, 1664525) + 1013904223) >>> 0));
     st.flash.t = 0; st.flash.active = true;
     st.flash.phase = rng() * Math.PI * 2;
@@ -180,9 +194,11 @@ VM.create = function (opts) {
   };
   st.setEquipped = function (on) { st.equipped = !!on; return st.equipped; };
   st.setVisible = function (on) { st.visible = !!on; return st.visible; };
+  st.setAiming = function (on) { st.aiming = !!on; return st.aiming; };
   st.state = function () {
     return { time: st.time, bob: st.bob, sway: st.sway.slice(), recoil: st.recoil,
-             equipped: st.equipped, visible: st.visible, firing: st.fireTimer > 0 };
+             equipped: st.equipped, visible: st.visible, firing: st.fireTimer > 0,
+             aiming: st.aiming, aim: st.aim, slideBack: clamp(st.slideBack, 0, 1) };
   };
   return st;
 };
@@ -204,11 +220,14 @@ VM.transforms = function (st, camera, opts) {
   var b = VM.cameraBasis(camera.yaw, camera.pitch);
   var pos = [num(camera.x, 0), num(camera.y, 0), num(camera.z, 0)];
   var yaw = num(camera.yaw, 0), pitch = num(camera.pitch, 0);
-  var recoil = num(st && st.recoil, 0);
+  var aim = clamp(num(opts && opts.aim, num(st && st.aim, 0)), 0, 1);
+  var recoil = num(st && st.recoil, 0) * (1 - VM.ADS.recoilScale * aim);
   var bob = num(st && st.bob, 0);
   var sway = (st && st.sway) || [0, 0];
   function place(side, dz, dx, dy) {
-    // Recoil kicks the viewmodel TOWARD the camera and slightly up.
+    // ADS centers/raises the hands and gun; recoil is reduced while aiming.
+    dx += ((side < 0 ? VM.ADS.leftX : VM.ADS.rightX) - dx) * aim;
+    dy += (VM.ADS.handUp - dy) * aim;
     var p = vadd(pos, vscale(b.forward, dz - recoil * 0.06));
     p = vadd(p, vscale(b.right, dx + sway[0]));
     p = vadd(p, vscale(b.up, dy + bob + sway[1] + recoil * 0.015));
@@ -218,7 +237,10 @@ VM.transforms = function (st, camera, opts) {
   var right = place(1, 0.50, 0.23, -0.26);
   var out = { left: left, right: right, gun: null };
   if (st && st.equipped) {
-    var g = VM.GUN_OFFSET;
+    var g = Object.assign({}, VM.GUN_OFFSET);
+    g.right += (VM.ADS.gunRight - g.right) * aim;
+    g.up += (VM.ADS.gunUp - g.up) * aim;
+    g.forward += (VM.ADS.gunForward - g.forward) * aim;
     var rel = st.reload;
     if (rel && rel.reloading) {
       var p = rel.progress || 0;
@@ -280,7 +302,7 @@ VM.useModel = function (st, asset, R) {
    Depth test is disabled so viewmodel geometry never clips into the world. */
 VM.draw = function (R, GLM, st, camera, opts) {
   if (!st || !st.visible || !R || !GLM) return 0;
-  var t = VM.transforms(st, camera, opts);
+  var t = VM.transforms(st, camera, { aim: (st && st.aim) || 0 });
   if (!st._m) st._m = new Float32Array(16);
   var m = st._m;
   var box = R.geoBox ? R.geoBox() : null;
@@ -314,7 +336,9 @@ VM.draw = function (R, GLM, st, camera, opts) {
     if (st._gunGeo) {
       // Imported 9mm GLB: baked scale/orientation, one draw per material
       // group so base-color textures and factors both work.
-      GLM.fromTRS(m, g.position, g.yaw, g.pitch, g.roll, [1, 1, 1]);
+      var sb = clamp(num(st.slideBack, 0), 0, 1);
+      var gpos = sb > 0 ? vadd(g.position, vscale(basis.forward, -VM.SLIDE.travel * sb)) : g.position;
+      GLM.fromTRS(m, gpos, g.yaw, g.pitch, g.roll, [1, 1, 1]);
       var gm = st._gunGeo.groups || [];
       for (var gi = 0; gi < gm.length; gi++) {
         var gg = gm[gi], info = (st._gunGroups && st._gunGroups[gi]) || {};
@@ -329,7 +353,8 @@ VM.draw = function (R, GLM, st, camera, opts) {
     function gunPart(ox, oy, oz, size, color) { part(at(g, ox, oy, oz), size, color); }
     if (!st._gunGeo) {
       gunPart(0, 0, 0, [0.10, 0.09, 0.30], c.body);
-      gunPart(0, 0.045, -0.16, [0.10, 0.05, 0.26], c.slide);
+      var sbBox = clamp(num(st.slideBack, 0), 0, 1);
+      gunPart(0, 0.045, VM.SLIDE.restZ + VM.SLIDE.travel * sbBox, [0.10, 0.05, 0.26], c.slide);
       gunPart(0, -0.11, 0.07, [0.08, 0.18, 0.10], c.grip);
       gunPart(0, 0.09, -0.26, [0.035, 0.03, 0.04], c.sight);
     }

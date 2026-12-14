@@ -27,6 +27,14 @@
   var dynResOn = true;
   var cam = { yaw: 0.6, pitch: 0.32, dist: 14, firstPerson: false }; // play camera (yaw 0 faces -Z)
   var lookVel = [0, 0]; // camera angular velocity, feeds first-person viewmodel sway
+  var aiming = false, aimBlend = 0;
+  var ADS = (BF.ViewModel && BF.ViewModel.ADS) || { baseFov: 70, fov: 52, zoom: 0.30, shake: 0.60, blend: 0.12 };
+  var SLIDE = (BF.ViewModel && BF.ViewModel.SLIDE) || { restZ: -0.16, travel: 0.075 };
+  function setAim(on) {
+    aiming = !!(on && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun());
+    if (!aiming && viewModel && viewModel.setAiming) viewModel.setAiming(false);
+    return aiming;
+  }
   var keys = {};
   var touchVec = { x: 0, y: 0, jump: false };
   var acc = 0, lastT = performance.now(), frameCount = 0, hudTimer = 0, perfTimer = 0, dynTimer = 0, lastScale = 1;
@@ -194,6 +202,10 @@
     },
     reloadGun: function () { return weapon ? weapon.reload() : false; },
     gunState: function () { return weapon ? weapon.state() : null; },
+    setAiming: function (on) { return setAim(on !== false); },
+    isAiming: function () { return !!aiming; },
+    getAimBlend: function () { return aimBlend; },
+    ADS: ADS,
     setCamera: function (o) {
       if (!o) return;
       if (isFinite(o.yaw)) cam.yaw = o.yaw;
@@ -299,7 +311,7 @@
       if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
       if (weapon) weapon.reset();
       if (shake) shake.reset();
-      weaponParts = null;
+      weaponParts = null; aimBlend = 0; setAim(false);
       if (BF.Scripts && BF.Scripts.init) BF.Scripts.init({ game: game, onOutput: function (lvl, msg, src) { output(lvl === 'print' ? 'print' : lvl, msg, src); } });
       server = new BF.Network.Server(game);
       localRec = server.spawnPlayer((playerName || 'Builder').slice(0, 20) || 'Builder');
@@ -336,7 +348,8 @@
     if (BF.Platformer && BF.Platformer.equipGun) { try { BF.Platformer.equipGun(false); } catch (e) {} }
     if (weapon) weapon.reset();
     if (shake) shake.reset();
-    weaponParts = null;
+    weaponParts = null; aimBlend = 0; setAim(false);
+    if (renderer.camera && renderer.camera.fov) { renderer.camera.fov = ADS.baseFov; if (renderer.camera.updateProjectionMatrix) renderer.camera.updateProjectionMatrix(); }
     if (mode !== 'play' && !server && !localRec) return;
     if (BF.Scripts && BF.Scripts.stopAll) { try { BF.Scripts.stopAll(); } catch (e) {} }
     if (server && server.getPlayers) {
@@ -373,7 +386,7 @@
     }
   });
   document.addEventListener('keyup', function (e) { keys[e.code] = false; });
-  window.addEventListener('blur', function () { keys = {}; });
+  window.addEventListener('blur', function () { keys = {}; setAim(false); });
 
   function maybeLockPointer() {
     if (mode !== 'play' || isTouch || isTyping()) return;
@@ -385,6 +398,7 @@
   }
   document.addEventListener('pointerlockchange', function () {
     var locked = !!document.pointerLockElement;
+    if (!locked) setAim(false);
     $('clickPrompt').classList.toggle('hidden', !(mode === 'play' && !locked && !isTouch));
     $('crosshair').style.opacity = locked ? '1' : '0.35';
   });
@@ -407,6 +421,7 @@
     el.addEventListener('pointerdown', function (e) {
       if (mode === 'play') {
         if (!isTouch && !document.pointerLockElement) { maybeLockPointer(); return; }
+        if (e.button === 2) { e.preventDefault(); setAim(true); return; }
         if (document.pointerLockElement === el && e.button === 0) {
           if (cam.firstPerson && viewModel && BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()) {
             var receipt = weapon ? weapon.fire() : { recoil: 1 };
@@ -444,7 +459,7 @@
       orbitLast = { x: e.clientX, y: e.clientY };
     }
   });
-  document.addEventListener('pointerup', function () { orbiting = false; panning = false; });
+  document.addEventListener('pointerup', function (e) { orbiting = false; panning = false; if (e && e.button === 2) setAim(false); });
   bindCanvas();
 
   function fireClickDetector() {
@@ -629,11 +644,12 @@
   var HAND_RADIUS = 0.12;
   var weaponParts = null;
   function findWeaponParts() {
-    if (weaponParts && weaponParts.gun && weaponParts.grip) return weaponParts;
-    var found = { gun: null, grip: null }, all = getParts();
+    if (weaponParts && weaponParts.gun && weaponParts.grip && weaponParts.slide) return weaponParts;
+    var found = { gun: null, grip: null, slide: null }, all = getParts();
     for (var i = 0; i < all.length; i++) {
       if (all[i].Name === 'Weapon_Pistol') found.gun = all[i];
       else if (all[i].Name === 'Weapon_Grip') found.grip = all[i];
+      else if (all[i].Name === 'Weapon_Slide') found.slide = all[i];
     }
     weaponParts = found;
     return found;
@@ -644,7 +660,7 @@
       BF.Platformer.hasGun() && localRec && localRec.humanoid && localRec.humanoid.Health > 0;
     var hand = carrying && rig && rig.handWorld ? rig.handWorld('handR') : null;
     if (!hand) {
-      [w.gun, w.grip].forEach(function (p) {
+      [w.gun, w.grip, w.slide].forEach(function (p) {
         if (!p) return;
         if (p.Transparency !== 1) p.Transparency = 1;
         if (p.Position && p.Position.y !== -30) p.Position = new BF.Vector3(0, -30, 0);
@@ -667,7 +683,12 @@
     }
     place(w.gun, gp);
     place(w.grip, gripP);
+    var gunCF = new BF.CFrame(gp, gy, gpi, gr);
+    var sb = (viewModel && viewModel.state) ? num2(viewModel.state().slideBack, 0) : 0;
+    var slideP = gunCF.PointToWorldSpace(new BF.Vector3(0, 0.045, SLIDE.restZ + SLIDE.travel * sb));
+    place(w.slide, slideP);
   }
+  function num2(v, d) { return typeof v === 'number' && isFinite(v) ? v : d; }
   function syncRigs(frameDt) {
     if (!server || !server.getPlayers) return;
     var alive = {};
@@ -696,6 +717,8 @@
       if (rec === localRec && rig.setHeadVisible) rig.setHeadVisible(!cam.firstPerson);
       // Advance the SAME pose the renderer will draw, then place the held
       // weapon from the rendered hand bone (no second/floating skeleton).
+      if (rec === localRec && rig.setAimPose)
+        rig.setAimPose(!!(BF.Platformer && BF.Platformer.hasGun && BF.Platformer.hasGun()));
       if (rig._skinned && rig.step) rig.step(frameDt);
       if (rec === localRec) updateHeldGun(rig, dead);
     });
@@ -741,8 +764,10 @@
       // skinned body, draw hands/gun near the camera. Remote players keep
       // their full Mambo rigs (this never touches their rigs).
       lookVel[0] *= 0.82; lookVel[1] *= 0.82; // mouse delta decays between events
+      aimBlend += ((aiming ? 1 : 0) - aimBlend) * Math.min(1, (Math.min(0.05, frameMs / 1000) / ADS.blend));
       if (viewModel) {
         var playingFP = mode === 'play' && cam.firstPerson && localRec;
+        viewModel.setAiming(aiming);
         viewModel.setVisible(!!playingFP);
         if (playingFP && BF.Platformer && BF.Platformer.hasGun)
           viewModel.setEquipped(BF.Platformer.hasGun());
@@ -765,11 +790,20 @@
           // Renderer conventions (render.js header, final): yaw is ALWAYS camera yaw;
           // 'first' pitch = look pitch (up positive); 'third' pitch = ELEVATION (0.35 - pitch,
           // so mouse-up still looks up). Character facing yaw is separate: atan2(vx, vz).
-          if (cam.firstPerson) renderer.updatePlayerCamera(localRec.state.position, cam.yaw, cam.pitch, 'first', cam.dist);
-          else renderer.updatePlayerCamera(localRec.state.position, cam.yaw, 0.35 - cam.pitch, 'third', cam.dist);
+          var camDist = (BF.ViewModel && BF.ViewModel.adsDist)
+            ? BF.ViewModel.adsDist(cam.dist, aimBlend) : cam.dist;
+          if (cam.firstPerson) renderer.updatePlayerCamera(localRec.state.position, cam.yaw, cam.pitch, 'first', camDist);
+          else renderer.updatePlayerCamera(localRec.state.position, cam.yaw, 0.35 - cam.pitch, 'third', camDist);
+          if (renderer.camera && renderer.camera.fov) {
+            renderer.camera.fov = (BF.ViewModel && BF.ViewModel.adsFov)
+              ? BF.ViewModel.adsFov(aimBlend) : ADS.baseFov;
+            if (renderer.camera.updateProjectionMatrix) renderer.camera.updateProjectionMatrix();
+          }
         }
         // Transient weapon shake: additive only, never changes cam.yaw/pitch.
         if (shake) {
+          shake.setIntensity((BF.ViewModel && BF.ViewModel.adsShake)
+            ? BF.ViewModel.adsShake(aimBlend) : 1);
           shake.update(Math.min(0.05, frameMs / 1000));
           var sh = shake.sample(), camObj = renderer.camera;
           if (camObj && camObj.position) {

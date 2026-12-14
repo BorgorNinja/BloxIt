@@ -191,4 +191,22 @@ if (process.env.BLOXIT_PMX_LOCAL) {
 console.log('ok 4 bone-name mapping (JP/EN aliases)' + (process.env.BLOXIT_PMX_LOCAL ? ' + local PMX' : ' (local PMX skipped)'));
 
 fs.rmSync(tmpDir, { recursive: true, force: true });
+/* (6) two-handed aim pose */
+(function () {
+  var M = sandbox.BF.Models;
+  var keys = Object.keys(M.AIM_POSE);
+  assert.strictEqual(keys.length, 6, '6 arm/hand channels');
+  keys.forEach(function (k) {
+    assert.ok(M.AIM_POSE[k].every(function (v) { return Math.abs(v) <= 0.6; }), 'aim channel within cap: ' + k);
+  });
+  var pose = { upperArmR: { r: [0.2, 0.1, 0] } };
+  M.applyAimPose(pose, 0);
+  assert.strictEqual(pose.upperArmR.r[1], 0.1, 'w=0 leaves pose');
+  M.applyAimPose(pose, 0.5);
+  assert.ok(Math.abs(pose.upperArmR.r[1] - (0.1 + M.AIM_POSE.upperArmR[1]) / 2) < 1e-9, 'w=0.5 midpoint');
+  M.applyAimPose(pose, 1);
+  assert.ok(Math.abs(pose.upperArmR.r[0] - M.AIM_POSE.upperArmR[0]) < 1e-9, 'w=1 target');
+  assert.strictEqual(typeof M.applyAimPose, 'function');
+  console.log('ok 6 aim pose blend + arm-cap safety');
+})();
 console.log('ALL MODEL TESTS PASSED');

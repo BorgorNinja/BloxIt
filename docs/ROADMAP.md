@@ -121,6 +121,18 @@ skinning design) + main-thread implementation.
 - [x] 15 JS suites + 28 native checks; Chromium verified third-person held
       gun, first-person real model, fire/reload states
 
+## Iteration 2f — two-handed grip, slide rack & ADS ✅
+
+- [x] `BF.Models.applyAimPose` + `rig.setAimPose()` blends a verified
+      two-handed pistol grip into the skinned Mambo; gun follows the same
+      rendered right hand (no floating/misaligned gun)
+- [x] Slide cocks back on every shot (FP box + imported GLB mesh, TP
+      `Weapon_Slide` part) and during the reload rack phase
+- [x] Right-click ADS in first and third person: centered/raised viewmodel,
+      FOV 70→52, camera dist ×0.70, reduced sway/shake, auto-release
+- [x] 15 JS suites + 28 native checks; Chromium verified TP two-handed hold,
+      FP ADS centering, FOV change and slide recoil
+
 ## Iteration 3 — queued (next prompt)
 
 From the feature-roadmap agent (ranked) + physics-spec agent (phases):

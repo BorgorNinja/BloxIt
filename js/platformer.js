@@ -566,6 +566,8 @@ Platformer.build = function (gameOrParent, opts) {
     { material: 'Metal', anchored: true, canCollide: false, transparency: 1 });
   part(root, 'Weapon_Grip', [0, -30, 0], [0.08, 0.18, 0.10], [35, 25, 22],
     { anchored: true, canCollide: false, transparency: 1 });
+  part(root, 'Weapon_Slide', [0, -30, 0], [0.10, 0.05, 0.26], [72, 74, 84],
+    { material: 'Metal', anchored: true, canCollide: false, transparency: 1 });
   // HUD
   if (sg) {
     var gui = addInst('ScreenGui', sg, 'PlatformerGui');
