@@ -273,6 +273,9 @@
       if (BF.Scripts && BF.Scripts.init) BF.Scripts.init({ game: game, onOutput: function (lvl, msg, src) { output(lvl === 'print' ? 'print' : lvl, msg, src); } });
       server = new BF.Network.Server(game);
       localRec = server.spawnPlayer((playerName || 'Builder').slice(0, 20) || 'Builder');
+      // Lets creator scripts pick the LOCAL player's character (bots also
+      // have a HumanoidRootPart; picking the first one drives the wrong HUD).
+      try { game.LocalPlayerName = (playerName || 'Builder').slice(0, 20) || 'Builder'; } catch (e) {}
       if (botCount > 0 && server.attachBots) server.attachBots(botCount);
       if (BF.Scripts && BF.Scripts.stopAll) BF.Scripts.stopAll();
       if (BF.Scripts && BF.Scripts.runAll) {
@@ -726,7 +729,11 @@
   /* Local model slot: load a user-imported (gitignored) character asset if
      present. Fresh clones/CI have none — missing script is silent. */
   if (BF.Models && BF.Models.injectAsset && !BF.Models.Mambo) {
-    try { BF.Models.injectAsset('assets/models/mambo.js'); } catch (e) {}
+    try {
+      BF.Models.injectAsset('assets/models/mambo.js', function () {
+        if (BF.Platformer && BF.Platformer.syncRigVisibility) BF.Platformer.syncRigVisibility(game);
+      });
+    } catch (e) {}
   }
   /* Desktop-app modes (Electron loads index.html?mode=player|studio; browser default = all-in-one) */
   var URLMODE = '';

@@ -18,6 +18,9 @@
 var BF = global.BF || (global.BF = {});
 var Models = BF.Models || (BF.Models = {});
 Models.VERSION = 'bloxit-model-1';
+var _dancing = false;
+Models.setDancing = function (on) { _dancing = !!on; return _dancing; };
+Models.isDancing = function () { return _dancing; };
 
 function isNum(v) { return typeof v === 'number' && isFinite(v); }
 function num(v, d) { return isNum(v) ? v : d; }
@@ -226,8 +229,10 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       if (!R || !GLM || this._disposed || this.group.visible === false) return 0;
       var dt = num(Dt, 1 / 60);
       this._time += dt;
-      var ctx = this._ctx || { speed: this._speed, grounded: true, dancing: this._dance };
-      if (!ctx || ctx.speed === undefined) ctx.speed = this._speed;
+      var dance = this._dance || (BF.Platformer && BF.Platformer.isDancing ? BF.Platformer.isDancing() : false) || Models.isDancing();
+      var ctx = this._ctx || { speed: this._speed, grounded: true, dancing: dance, won: dance, dead: false };
+      if (ctx.speed === undefined) ctx.speed = this._speed;
+      if (dance && !ctx.dancing) { ctx.dancing = true; ctx.won = true; }
       var pose = animator ? animator.update(dt, ctx) : {};
       // Verlet cloth → small secondary rotations on mapped skirt/hair/tail bones.
       if (cloth) {

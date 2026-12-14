@@ -271,6 +271,35 @@ Platformer.cameraTarget = function (lvl, charPos, prev) {
 
 /* ----------------------------------------------------------- model slot */
 var _activeRig = null;
+var _skinnedHidden = false;
+/* True when a local PMX/skinned model asset is loaded: the procedural
+   bone/cloth visual parts must stay hidden, otherwise they draw a second
+   "skeleton" over the real character. */
+Platformer.hasSkinnedModel = function () {
+  if (!BF.Models) return false;
+  try { return (BF.Models.assetNames ? BF.Models.assetNames().length : 0) > 0; }
+  catch (e) { return false; }
+};
+Platformer.setDance = function (on) {
+  try {
+    if (BF.Models && BF.Models.setDancing) BF.Models.setDancing(!!on);
+  } catch (e) {}
+  return !!on;
+};
+Platformer.isDancing = function () { return !!(BF.Models && BF.Models.isDancing && BF.Models.isDancing()); };
+Platformer.syncRigVisibility = function (game) {
+  if (!game || !game.GetDescendants) return 0;
+  var hide = Platformer.hasSkinnedModel();
+  if (hide === _skinnedHidden) return 0;
+  var n = 0, d = game.GetDescendants();
+  for (var i = 0; i < d.length; i++) {
+    if (!/^(Bone_|Cloth_)/.test(d[i].Name || '')) continue;
+    var want = hide ? 1 : (d[i]._bloxitVisualTransparency === undefined ? 0 : d[i]._bloxitVisualTransparency);
+    if (d[i].Transparency !== want) { d[i].Transparency = want; n++; }
+  }
+  _skinnedHidden = hide;
+  return n;
+};
 Platformer.setActiveRig = function (rig) {
   _activeRig = rig || null;
   return !!_activeRig;
@@ -327,14 +356,26 @@ Platformer.mainSource = function (lvl) {
     'var lastP = null, t = 0, hudAcc = 0, idleAcc = 0;',
     'function allOf(root, cls) { var out = []; var d = root && root.GetDescendants ? root.GetDescendants() : []; for (var i = 0; i < d.length; i++) if (d[i].ClassName === cls) out.push(d[i]); return out; }',
     'function findPart(name) { var d = workspace.GetDescendants(); for (var i = 0; i < d.length; i++) if (d[i].Name === name) return d[i]; return null; }',
+    'function findLocalRoot() {',
+    '  var want = game.LocalPlayerName ? game.LocalPlayerName + "_Character" : null;',
+    '  var d = workspace.GetDescendants();',
+    '  for (var i = 0; i < d.length; i++) {',
+    '    var p = d[i];',
+    '    if (p.Name !== "HumanoidRootPart" || !p.Parent) continue;',
+    '    if (!want || (p.Parent.Name === want)) return p;',
+    '  }',
+    '  return null;',
+    '}',
     'function findByPrefix(prefix) { var out = [], d = workspace.GetDescendants(); for (var i = 0; i < d.length; i++) if (d[i].Name && d[i].Name.indexOf(prefix) === 0) out.push(d[i]); return out; }',
     'var root = null, hum = null;',
-    'for (var tries = 0; tries < 40 && !root; tries++) { root = findPart("HumanoidRootPart"); if (!root) await wait(0.1); }',
+    'for (var tries = 0; tries < 40 && !root; tries++) { root = findLocalRoot(); if (!root) await wait(0.1); }',
     'if (!root) { print("Chibi Platformer: waiting for the player character..."); }',
     'if (root && root.Parent && root.Parent.FindFirstChild) hum = root.Parent.FindFirstChild("Humanoid");',
+    'var skinned = Platformer.hasSkinnedModel();',
     'var bones = {}, bp = findByPrefix("Bone_");',
-    'for (var bi = 0; bi < bp.length; bi++) bones[bp[bi].Name.slice(5)] = bp[bi];',
+    'for (var bi = 0; bi < bp.length; bi++) { if (skinned) bp[bi].Transparency = 1; else bones[bp[bi].Name.slice(5)] = bp[bi]; }',
     'var panels = {}, pool = findByPrefix("Cloth_"), specIds = ["skirt", "hairPony", "hairL", "ribbon", "tailTip"];',
+    'if (skinned) for (var si0 = 0; si0 < pool.length; si0++) pool[si0].Transparency = 1;',
     'for (var pi = 0; pi < pool.length; pi++) { var nm = pool[pi].Name; for (var si = 0; si < specIds.length; si++) { if (nm.indexOf("Cloth_" + specIds[si] + "_") === 0) { var id = specIds[si]; if (!panels[id]) panels[id] = []; panels[id].push(pool[pi]); } } }',
     'var coins = {}, cs = findByPrefix("Pickup_");',
     'for (var ci = 0; ci < cs.length; ci++) coins[cs[ci].Name.slice(7)] = cs[ci];',
@@ -362,6 +403,8 @@ Platformer.mainSource = function (lvl) {
     '  var grounded = root ? Physics.findGround(p, colliders(), 1.2, { sizeY: 5 }) !== null : true;',
     '  if (speed < 0.4 && grounded && !state.won) idleAcc += dt; else idleAcc = 0;',
     '  var danceNow = state.won || idleAcc > 3;',
+    '  Platformer.setDance(danceNow);',
+    '  if (Platformer.syncRigVisibility) Platformer.syncRigVisibility(game);',
     '  var ctx = { speed: speed, grounded: grounded, jumping: !grounded, dancing: danceNow,',
     '              won: state.won, dead: state.dead, timeLimit: level.timeLimit };',
     '  var pose = anim.update(dt, ctx);',
@@ -464,22 +507,26 @@ Platformer.build = function (gameOrParent, opts) {
       co.kind === 'gem' ? [120, 220, 255] : [255, 215, 60],
       { material: 'Neon', shape: co.kind === 'gem' ? 'Ball' : 'Cylinder', anchored: true, canCollide: false });
   }
-  // rigged chibi visual parts (Anchored, CanCollide=false, not runtime)
+  // rigged chibi visual parts (Anchored, CanCollide=false, not runtime).
+  // Hidden when a real skinned model asset is loaded locally.
+  var hideVisualRig = Platformer.hasSkinnedModel();
   var rig = Platformer.activeRig() || (BF.Rig ? BF.Rig.placeholder() : null);
   if (rig) {
     for (var bi = 0; bi < rig.bones.length; bi++) {
       var b = rig.bones[bi];
-      part(root, 'Bone_' + b.name, [0, -30, 0], b.size, b.color,
+      var bp = part(root, 'Bone_' + b.name, [0, -30, 0], b.size, b.color,
         { shape: b.shape || 'Block', anchored: true, canCollide: false,
-          transparency: b.visible === false ? 1 : 0 });
+          transparency: hideVisualRig || b.visible === false ? 1 : 0 });
+      bp._bloxitVisualTransparency = b.visible === false ? 1 : 0;
     }
     var cloth = rig.cloth || [];
     for (var ci2 = 0; ci2 < cloth.length; ci2++) {
       var sp = cloth[ci2], vis = sp.visual || {}, size = vis.size || [0.25, 0.25, 0.1];
       var count = (sp.kind === 'cloth') ? Math.max(1, ((sp.cols || 6) - 1) * ((sp.rows || 3) - 1)) : (sp.segments || 5);
       for (var q = 0; q < count; q++) {
-        part(root, 'Cloth_' + sp.id + '_' + q, [0, -30, 0], size, vis.color || [245, 130, 180],
-          { anchored: true, canCollide: false, transparency: 0 });
+        var cpart = part(root, 'Cloth_' + sp.id + '_' + q, [0, -30, 0], size, vis.color || [245, 130, 180],
+          { anchored: true, canCollide: false, transparency: hideVisualRig ? 1 : 0 });
+        cpart._bloxitVisualTransparency = 0;
       }
     }
   }
@@ -508,6 +555,7 @@ Platformer.build = function (gameOrParent, opts) {
     var script = addInst('Script', sss, 'PlatformerScript');
     safeSet(script, 'Source', Platformer.mainSource(lvl));
   }
+  Platformer.syncRigVisibility(game);
   return root;
 };
 
@@ -538,9 +586,14 @@ Platformer.attach = function (engine) {
       renderer.render = function () {
         if (attached && renderer._avatars) {
           var saved = [];
-          for (var key in renderer._avatars) {
-            var av = renderer._avatars[key];
-            if (av && av.group) { saved.push([av, av.group.visible]); av.group.visible = false; }
+          // _avatars is a Set; only hide the generic 7-box avatar, a
+          // locally imported skinned model IS the player character.
+          if (typeof renderer._avatars.forEach === 'function') {
+            renderer._avatars.forEach(function (av) {
+              if (av && av.group && !av._skinned) {
+                saved.push([av, av.group.visible]); av.group.visible = false;
+              }
+            });
           }
           try { return origRender.apply(null, arguments); }
           finally { for (var i = 0; i < saved.length; i++) saved[i][0].group.visible = saved[i][1]; }
