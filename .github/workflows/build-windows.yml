@@ -45,6 +45,7 @@ jobs:
           node --check js/render.js
           node --check js/sim.js
           node --check js/rig.js
+          node --check js/cloth.js
           node --check js/platformer.js
           node --check js/main.js
           node --check apps/player/main.js

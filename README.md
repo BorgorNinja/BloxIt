@@ -32,6 +32,7 @@ Opening `index.html` directly from disk also works (everything is local files).
 | `js/rig.js` | `BF.Rig`: canonical 32-bone chibi skeleton, `bloxit-rig-1` rig descriptions, FK, idle/walk/jump/dance clips, verlet clothing physics |
 | `js/platformer.js` | `BF.Platformer`: level descriptor, pure gameplay rules, Part/Script builders, model slot |
 | `js/model.js` | `BF.Models`: optional local PMX asset decode + CPU skinning (see docs/12-PMX-MODELS.md) |
+| `js/cloth.js` | `BF.Cloth`: PMX-bone verlet cape/mantle, hair, ribbon, tail & skirt physics (29 chains / 76 bones for the local Mambo model) |
 | `js/studio.js` + `css/studio.css` | Roblox-Studio-like editor: Explorer tree, Properties, Toolbox, script editor, Output |
 | `js/main.js` | Integrator: fixed-timestep loop, input/cameras, Play/Stop, HUD/chat, perf wiring |
 
@@ -111,7 +112,7 @@ Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Tests
 
 ```bash
-node tests/run_all.js   # 12 suites: physics, sim, rig, platformer, model, perf, scripting, network, templates, blocks, glmath, selector
+node tests/run_all.js   # 13 suites: physics, sim, rig, platformer, cloth, model, perf, scripting, network, templates, blocks, glmath, selector
 ./native/bloxit-native --selftest
 ```
 

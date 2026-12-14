@@ -170,10 +170,11 @@ Models.buildUVDriver = function (asset, mesh, soup) {
 function identity16() {
   var m = new Float32Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m;
 }
-Models.computeSkinMats = function (GLM, asset, mapping, pose, out) {
+Models.computeSkinMats = function (GLM, asset, mapping, pose, out, globalsOut) {
   var B = asset.bones.length;
   out = out || new Float32Array(16 * B);
   var local = new Float32Array(16), global = new Float32Array(16 * B), tmp = new Float32Array(16);
+  if (globalsOut) globalsOut = globalsOut.length >= 16 * B ? globalsOut : null;
   var scale = [1, 1, 1];
   for (var i = 0; i < B; i++) {
     var b = asset.bones[i];
@@ -196,6 +197,7 @@ Models.computeSkinMats = function (GLM, asset, mapping, pose, out) {
     if (b.parent >= 0) GLM.multiply(tmp, global.subarray(b.parent * 16, b.parent * 16 + 16), local);
     else tmp.set(local);
     global.set(tmp, i * 16);
+    if (globalsOut) globalsOut.set(tmp, i * 16);
     GLM.multiply(out.subarray(i * 16, i * 16 + 16), tmp, b.inverseBind);
   }
   return out;
@@ -274,8 +276,19 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
   mapping.poseScale = num(opts.poseScale, 1.5); // PMX bones need a bit more swing
   var animator = rig && BF.Rig ? BF.Rig.createAnimator(rig, { blendTime: 0.15 }) : null;
   var skinMats = new Float32Array(16 * asset.bones.length);
-  var sim = BF.Sim ? BF.Sim.createWorld({ gravity: 60 }) : null;
-  var cloth = (rig && sim && BF.Rig && BF.Rig.createClothRig) ? BF.Rig.createClothRig(rig, sim) : null;
+  // PMX-bone clothing physics (cape/mantle, hair, ribbons, tail, skirt,
+  // ears). Falls back to the canonical placeholder cloth rig when the
+  // dedicated module isn't loaded.
+  var globalsOut = new Float32Array(16 * asset.bones.length);
+  var cloth = BF.Cloth && BF.Cloth.create
+    ? BF.Cloth.create(asset, { globals: globalsOut, gravity: 60 })
+    : null;
+  var placeholderCloth = null;
+  if (!cloth) {
+    var sim = BF.Sim ? BF.Sim.createWorld({ gravity: 60 }) : null;
+    placeholderCloth = (rig && sim && BF.Rig && BF.Rig.createClothRig) ? BF.Rig.createClothRig(rig, sim) : null;
+  }
+  var clothStats = cloth && cloth.stats ? cloth.stats() : null;
   var texByKind = Object.create(null);
   var glTextures = null;
   if (R) {
@@ -296,7 +309,9 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
     // Slime-like squash/stretch spring (bounce on landing + jump takeoff)
     _squash: 0, _squashVel: 0, _wasGrounded: true, _landTimer: 0,
     _soup: soup, _geo: geo, _handle: handle, _mapping: mapping, _animator: animator,
-    _skinMats: skinMats, _texByKind: texByKind,
+    _skinMats: skinMats, _texByKind: texByKind, _cloth: cloth, _clothStats: clothStats,
+    setWind: function (x, y, z) { if (cloth && cloth.setWind) return cloth.setWind(x, y, z); return null; },
+    clothStats: function () { return cloth && cloth.stats ? cloth.stats() : null; },
     update: function (posCenter, yaw) {
       var p = posCenter || { x: 0, y: 0, z: 0 };
       this.group.position.x = num(p.x, 0);
@@ -336,29 +351,24 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
         dead: !!ctx.dead
       };
       var pose = animator ? animator.update(dt, animCtx) : {};
-      // Verlet cloth → small secondary rotations on mapped skirt/hair/tail bones.
+      // Clothing physics: verlet chains pinned to the animated skeleton.
+      // extraRot is cleared each frame, then filled with bone-local sway
+      // deltas that the FK/skin pass applies (children inherit rotations).
+      for (var ck in mapping.extraRot) delete mapping.extraRot[ck];
       if (cloth) {
+        // First FK pass with no cloth sway → global bone heads for pinning.
+        Models.computeSkinMats(GLM, asset, mapping, pose, skinMats, globalsOut);
+        try {
+          cloth.setWind(Math.sin(this._time * 1.7) * 0.35, 0, Math.cos(this._time * 1.1) * 0.25);
+          cloth.step(dt, globalsOut, mapping.extraRot);
+        } catch (e) { /* cloth is best-effort */ }
+      } else if (placeholderCloth) {
         try {
           var fk = BF.Rig.forwardKinematics(rig, pose,
             { position: [this.group.position.x, this.group.position.y, this.group.position.z], yaw: this.group.rotation.y });
-          cloth.pin(fk);
-          sim.step(dt);
-          var specs = cloth.specs, chains = cloth.chains;
-          for (var id in chains) {
-            var sp = specs[id], pts = cloth.points(id);
-            if (!pts.length) continue;
-            var anchor = pts[0].position, tip = pts[pts.length - 1].position;
-            var dx = (tip.x !== undefined ? tip.x : 0) - (anchor.x !== undefined ? anchor.x : 0);
-            var dy = (tip.y !== undefined ? tip.y : 0) - (anchor.y !== undefined ? anchor.y : 0);
-            var target = sp && sp.bone ? mapping.canonToIndex[sp.bone] : undefined;
-            if (target === undefined) continue;
-            var swing = clamp(dy * 0.4, -0.35, 0.35), roll = clamp(dx * 0.4, -0.35, 0.35);
-            mapping.extraRot[target] = [0, swing, roll];
-            // child bones inherit a diminishing sway
-            for (var bi2 = 0; bi2 < asset.bones.length; bi2++)
-              if (asset.bones[bi2].parent === target) mapping.extraRot[bi2] = [0, swing * 0.6, roll * 0.6];
-          }
-        } catch (e) { /* cloth is best-effort */ }
+          placeholderCloth.pin(fk);
+          placeholderCloth.step(dt);
+        } catch (e) { /* best-effort */ }
       }
       Models.computeSkinMats(GLM, asset, mapping, pose, skinMats);
       Models.cpuSkin(soup, skinMats, outPos, outNorm);
@@ -395,7 +405,12 @@ Models.createSkinRig = function (R, GLM, asset, opts) {
       }
       return 1;
     },
-    dispose: function () { this._disposed = true; if (cloth && cloth.dispose) cloth.dispose(); }
+    dispose: function () {
+      this._disposed = true;
+      if (cloth && cloth.dispose) cloth.dispose();
+      if (placeholderCloth && placeholderCloth.dispose) placeholderCloth.dispose();
+      if (cloth && cloth.world && cloth.world.ropes) cloth.world.ropes.length = 0;
+    }
   };
   return fac;
 };

@@ -70,6 +70,20 @@ skinning design) + main-thread implementation.
       checks; local PMX parse verified via `BLOXIT_PMX_LOCAL`.
 - [x] Docs: `docs/11-PLATFORMER-AND-RIGS.md`, `docs/12-PMX-MODELS.md`.
 
+## Iteration 2b — Mambo animation & cloth polish ✅
+
+- [x] UV-morph face atlas (Neutral mouth + Blink), unlit alpha-blended face
+      pass with depth writes → eyes/mouth/head artifacts fixed
+- [x] Idle by default, walk/run/jump/land clips with real grounded/speed
+      state; D/EX deform-bone retargeting so legs/feet actually animate
+- [x] Slime-like squash/stretch bounce spring on landing/takeoff
+- [x] `js/cloth.js` (`BF.Cloth`): cape/mantle, hair, ribbon, tail, skirt &
+      ear verlet chains derived from the model's own secondary bones,
+      spring-bone restoration, wind, colliders, bone-local Euler deltas fed
+      into FK/skinning (29 chains / 76 bones for Mambo)
+- [x] 13 JS suites + 28 native checks; Chromium visual verification
+      (face, eyes, idle, walk/run, jump/land/bounce, cloth)
+
 ## Iteration 3 — queued (next prompt)
 
 From the feature-roadmap agent (ranked) + physics-spec agent (phases):

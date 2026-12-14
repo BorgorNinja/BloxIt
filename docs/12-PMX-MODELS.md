@@ -69,12 +69,20 @@ buffers (`R.createSkinnedMesh` / `R.updateSkinnedMesh`).
   clip tracks; the rest follow their parents via FK.
 - `createAnimator` in `js/model.js` selects idle/walk/jump/dance from
   `BF.Rig.selectClip` (dance on win/idle 3 s; walk from `setWalk` speed).
-- Clothing physics: `Rig.createClothRig` verlet chains are pinned to the
-  character FK each frame; free-point displacement becomes small secondary
-  rotations on the mapped skirt/hair/tail/ribbon bones (the PMX has 24 skirt,
-  21 hair, 12 ear, 10 ribbon and 4 tail bones). This approximates MMD
-  spring physics — the 107 rigid bodies and 82 spring-6DOF joints are parsed
-  but not simulated.
+- Clothing & hair physics: `js/cloth.js` (`BF.Cloth`) derives the model's
+  **own** secondary-bone chains from `asset.bones` — 29 chains / 76 bones
+  for Mambo: 5 cape/mantle+hood chains, 8 hair chains, 12 skirt, 3 ribbon,
+  1 tail (plus ears where present). Each family becomes a `BF.Sim` verlet
+  rope pinned to its anchor bone's FK head, with per-kind gravity scale,
+  wind sensitivity, stiffness (spring-bone restoration toward bind pose),
+  damping, angular limits and spherical head/pelvis/leg colliders. Verlet
+  sway is converted into **bone-local Euler deltas** written to
+  `mapping.extraRot`, which `Models.computeSkinMats` applies in the FK pass —
+  so the real cape, hair, ribbon, tail and skirt meshes (weighted to those
+  bones) move, not just procedural panels. Wind is animated from the game
+  loop; `fac.setWind()` / `fac.clothStats()` expose control/telemetry.
+  This approximates MMD spring physics — the 107 rigid bodies and 82
+  spring-6DOF joints are parsed but not simulated with a Bullet-like solver.
 
 ## Honest limitations
 
