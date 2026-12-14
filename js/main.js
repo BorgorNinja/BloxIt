@@ -1016,8 +1016,10 @@
     try {
       BF.Models.injectAsset('assets/models/mambo.js', function () {
         if (BF.Platformer && BF.Platformer.syncRigVisibility) BF.Platformer.syncRigVisibility(game);
-        if (viewModel && BF.ViewModel.useHands && BF.Models.Mambo && renderer._gl) {
-          try { BF.ViewModel.useHands(viewModel, BF.Models.Mambo, renderer._gl, {}); }
+        // PMX-extracted FP hands are experimental (orientation tuning pending);
+        // procedural hands remain the default until they look right.
+        if (viewModel && BF.ViewModel.useHands && BF.Models.Mambo && renderer._gl && BF.Models.PMX_FP_HANDS) {
+          try { BF.ViewModel.useHands(viewModel, BF.Models.Mambo, renderer._gl, { includeForearm: false, minHandWeight: 0.75 }); }
           catch (e) {}
         }
       });
