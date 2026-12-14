@@ -41,7 +41,11 @@ jobs:
         run: |
           node --check js/core.js
           node --check js/gl.js
+          node --check js/model.js
           node --check js/render.js
+          node --check js/sim.js
+          node --check js/rig.js
+          node --check js/platformer.js
           node --check js/main.js
           node --check apps/player/main.js
           node --check apps/studio/main.js

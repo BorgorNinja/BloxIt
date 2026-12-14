@@ -1761,6 +1761,18 @@ Renderer.prototype.createAvatar = function (name, colors) {
   this._avatars.add(rig);
   return rig;
 };
+/* Optional locally-imported skinned character (BF.Models / docs/12).
+   Default behaviour is unchanged when no asset is present. */
+Renderer.prototype.createSkinnedAvatar = function (name, asset) {
+  if (!BF.Models || !BF.Models.createSkinRig || !asset || !this._gl) return null;
+  var rig = null;
+  try { rig = BF.Models.createSkinRig(this._gl, BF.GLMath, asset, {}); }
+  catch (e) { return null; }
+  if (!rig) return null;
+  rig._skinnedAsset = name || asset.name || 'model';
+  this._avatars.add(rig);
+  return rig;
+};
 Renderer.prototype.removeAvatar = function (rig) {
   if (!rig) return;
   if (rig.group) this._avatars.delete(rig);
@@ -2087,7 +2099,10 @@ Renderer.prototype.render = function () {
   if (this._avatars.size) {
     var self = this;
     this._avatars.forEach(function (rig) {
-      if (!rig._disposed) self._drawRig(rig, R, GLM);
+      if (rig._disposed) return;
+      if (rig._skinned && typeof rig.draw === 'function') {
+        try { rig.draw(self._frameDt || 1 / 60); } catch (e) { /* skinned rig is best-effort */ }
+      } else self._drawRig(rig, R, GLM);
     });
   }
 

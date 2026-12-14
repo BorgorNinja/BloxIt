@@ -9,7 +9,7 @@ BloxIt ships for Linux in three forms, all built by GitHub Actions
 | `BloxItPlayer-*.AppImage`, `BloxItStudio-*.AppImage` | Standalone portable apps. `chmod +x` and run. |
 | `bloxitplayer_*.deb`, `bloxitstudio_*.deb` | Debian/Ubuntu packages (`sudo apt install ./bloxit*.deb`). |
 | `bloxit-native_*.deb`, `bloxit-native-linux-x64.tar.gz` | The browser-free native physics binary only. |
-| `BloxItPlayer-*.tar.gz`, `BloxItStudio-*.tar.gz` | Unpacked Electron apps (no installer). |
+| `bloxitplayer-*.tar.gz`, `bloxitstudio-*.tar.gz` | Unpacked Electron apps (no installer). |
 | `SHA256SUMS-linux.txt` | `sha256sum -c SHA256SUMS-linux.txt` to verify any download. |
 
 Also grab the Windows `BloxIt-Setup.exe` from the same Release if you need it.

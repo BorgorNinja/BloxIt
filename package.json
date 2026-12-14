@@ -17,7 +17,8 @@
     "linux:studio": "electron-builder --config electron-builder.studio.yml --linux AppImage deb tar.gz --x64 --publish never",
     "linux:build": "sh scripts/build-linux.sh",
     "native": "make -C native bloxit-native",
-    "native:test": "make -C native test"
+    "native:test": "make -C native test",
+    "import:model": "node scripts/import-model.js"
   },
   "devDependencies": {
     "electron": "^45.7.0",

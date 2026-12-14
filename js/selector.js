@@ -20,7 +20,9 @@
     { id: 'obby', emoji: '🏃‍♂️', name: 'Obstacle Course', desc: 'Jump the rainbow platforms. Don\'t touch the lava!' },
     { id: 'showcase', emoji: '🌈', name: 'Rainbow World', desc: 'Everything in one magical place.' },
     { id: 'house', emoji: '🏠', name: 'Blocky House', desc: 'Explore a cosy brick house.' },
-    { id: 'baseplate', emoji: '🌱', name: 'Green Baseplate', desc: 'A blank garden world.' }
+    { id: 'baseplate', emoji: '🌱', name: 'Green Baseplate', desc: 'A blank garden world.' },
+    { id: 'physics', emoji: '🌊', name: 'Physics Lab', desc: 'Live water, sand, gas and floating solids. Press Play!' },
+    { id: 'platformer', emoji: '🎀', name: 'Chibi Platformer', desc: 'Dance, jump and collect coins with a fully rigged chibi.' }
   ];
 
   var engineRef = null;
@@ -232,6 +234,37 @@
     }
   }
 
+  /* Optional model slot: load a user-authored rig description for the
+     Chibi Platformer. The file never leaves the browser (no fetch/CORS). */
+  function importRig() {
+    clearError();
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,.rig.json,application/json';
+    input.className = 'bf-games-file-input';
+    input.id = 'bfGamesRigInput';
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (input.parentNode) input.parentNode.removeChild(input);
+      if (!file) return;
+      readFileText(file, function (text) {
+        if (!BF.Platformer || !BF.Platformer.loadRigText) {
+          reportImportError('Could not load rig: ', new Error('Platformer module unavailable'));
+          return;
+        }
+        var res = BF.Platformer.loadRigText(text);
+        if (!res.ok) {
+          reportImportError('Could not load rig: ', new Error((res.errors || []).join('; ')));
+          return;
+        }
+        safeOutput('info', '🎀 Rig loaded — play Chibi Platformer to see it dance!');
+      }, function (e) { reportImportError('Could not load rig: ', e); });
+    });
+    if (sectionEl) sectionEl.appendChild(input);
+    else if (document.body) document.body.appendChild(input);
+    input.click();
+  }
+
   /* ---------------- init ---------------- */
 
   function hideById(id) {
@@ -274,8 +307,13 @@
     codeBtn.type = 'button';
     codeBtn.id = 'bfGamesImportCode';
     codeBtn.addEventListener('click', importShareCode);
+    var rigBtn = el('button', 'bf-games-import-btn', '🎀 Load rig JSON…');
+    rigBtn.type = 'button';
+    rigBtn.id = 'bfGamesRigBtn';
+    rigBtn.addEventListener('click', importRig);
     importRow.appendChild(fileBtn);
     importRow.appendChild(codeBtn);
+    importRow.appendChild(rigBtn);
 
     var error = el('div', 'bf-games-error');
     error.id = 'bfGamesError';

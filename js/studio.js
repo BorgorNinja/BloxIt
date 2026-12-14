@@ -31,7 +31,9 @@
     { id: 'showcase', label: 'Showcase', keywords: ['showcase'] },
     { id: 'house', label: 'House', keywords: ['house'] },
     { id: 'killbrick', label: 'Kill Brick', keywords: ['kill'] },
-    { id: 'door', label: 'Door Button', keywords: ['door'] }
+    { id: 'door', label: 'Door Button', keywords: ['door'] },
+    { id: 'physics', label: 'Physics Lab', keywords: ['physics', 'water', 'gas'] },
+    { id: 'platformer', label: 'Chibi Platformer', keywords: ['platformer', 'chibi', 'dance'] }
   ];
   var TOOL_DEFS = [
     { mode: 'select', label: 'Select' }, { mode: 'move', label: 'Move' },

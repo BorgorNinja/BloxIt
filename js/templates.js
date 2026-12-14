@@ -684,6 +684,9 @@
       case 'obby': return buildObby(parent, org.x, org.z, rootName || 'Obby');
       case 'showcase': return buildShowcase(parent, org.x, org.z, rootName || 'Showcase');
       case 'physics': return buildPhysicsLab(parent, org.x, org.z, rootName || 'PhysicsLab');
+      case 'platformer': return BF.Platformer
+        ? BF.Platformer.build(game, { origin: org, name: rootName })
+        : (function () { throw new Error('Platformer module unavailable (js/platformer.js)'); })();
       default: throw new Error('Unknown template id: ' + id);
     }
   }

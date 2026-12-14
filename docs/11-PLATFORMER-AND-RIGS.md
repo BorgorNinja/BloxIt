@@ -1,0 +1,111 @@
+# Chibi Platformer & rigs
+
+The **Chibi Platformer** is a complete playable demo: jump 12 platforms
+(3 moving), grab 12 coins/gems, hit 3 checkpoints, reach the goal, dance on
+win. HUD shows coins/score/timer/deaths; Restart button resets. It appears
+as a bundled card in the Player app (`?mode=player`) and as a Studio
+Toolbox template; `BF.Templates.build('platformer', game)` builds it too.
+
+## Play
+
+| Control | Action |
+|---|---|
+| WASD / arrows | move (camera-locked to world −Z by `Platformer.attach`) |
+| Space | jump (`jumpPower` 30, apex ≈ 7.5 studs) |
+| Shift | sprint |
+| B / idle 3 s / win | dancing (8-beat 120 BPM `dance` clip) |
+
+Collectibles/checkpoints/goal are AABB overlap checks in the embedded
+Script (the character controller doesn't fire `Touched`). Checkpoints
+replace the `SpawnLocation`; falling below `bounds.minY` damages the
+Humanoid and the existing server respawns you at the checkpoint after its
+normal 2-second death timer. Moving platforms use slow sines (period ≥ 3 s),
+so the axis-separated character controller resolves them without explicit
+platform-carry authority.
+
+## Architecture
+
+| File | Role |
+|---|---|
+| `js/rig.js` | `BF.Rig`: canonical 32-bone chibi skeleton, `bloxit-rig-1` validator, FK, sparse clips (idle/walk/jump/dance), blending animator, verlet cloth rig on `BF.Sim`, glTF/GLB bone-name retargeting |
+| `js/platformer.js` | `BF.Platformer`: `bloxit-platformer-1` level, pure rules, Part/Script/GUI builders, model slot, host glue |
+| `js/templates.js` | `build('platformer')` case (template `list` unchanged) |
+| `js/selector.js` | bundled card + `🎀 Load rig JSON…` button |
+| `js/main.js` | `engine.setCamera` + `BF.Platformer.attach(engine)` |
+| `assets/rigs/chibi-placeholder.rig.json` | reference rig (JSON.stringify of `Rig.placeholder()`) |
+
+`Rig`/`Platformer` are appended to scripting sandbox globals (after `Enum`).
+The generated Scripts pass `BF.Scripts.compileCheck`; no DOM/fetch use.
+
+## Fully rigged chibi, dancing & clothing physics
+
+The playable character is driven by the existing engine character
+(`network.Server` → `Physics.stepCharacter`). Its visible body is a skeleton
+of `Anchored, CanCollide=false` parts driven by `Rig.forwardKinematics` +
+`Rig.createAnimator`:
+
+- **32 bones**: root → spine → chest → neck → head (ears, hair, ribbon),
+  arms (upper/lower/hand ×2), skirt root + 4 panels, legs (upper/lower/foot
+  ×2), tail chain.
+- **Clips**: `idle` (breathing/ears), `walk` (leg+arm swing, spine bob),
+  `jump` (arms up, hair flick), `dance` (8-beat root sway, chest/head tilt,
+  alternating arm poses, ear/tail/skirt groove). `createAnimator` blends
+  between clips in 0.15 s; `selectClip` priority dance > jump > walk > idle.
+- **Clothing physics**: real verlet chains from `BF.Sim.createCloth` /
+  `createRope` registered in a `Sim.createWorld({gravity:60})`. Top-row
+  points are pinned to the skirt bone FK each frame; gravity, wind and
+  spherical leg colliders come from `Rig.createClothRig`. Panels
+  (`Rig.clothPanels`) are written as `CFrame`/`Size` onto ~60 visual parts —
+  a 9×3 skirt plus ponytail, twin hair locks, ribbon and tail ropes.
+
+## `bloxit-rig-1` format (model slot)
+
+```json
+{
+  "format": "bloxit-rig-1", "name": "My Chibi", "license": "...",
+  "units": "studs", "up": "y", "forward": "+z", "height": 5, "scale": 1,
+  "boneMap": { "root": ["Hips", "センター"], "head": ["Head", "頭"] },
+  "bones": [
+    { "name": "root", "parent": null, "offset": [0, 2.5, 0],
+      "size": [1.2, 0.6, 0.8], "color": [80, 90, 180], "visible": false },
+    { "name": "head", "parent": "neck", "offset": [0, 0.35, 0],
+      "size": [1.5, 1.4, 1.4], "color": [255, 220, 190], "shape": "Ball" }
+  ],
+  "clips": {
+    "dance": { "loop": true, "duration": 4, "beats": 8,
+      "tracks": { "upperArmL": [
+        { "t": 0, "r": [0, 0, -0.4] },
+        { "t": 0.5, "r": [0, 0, -2.6] },
+        { "t": 4, "r": [0, 0, -0.4] }
+      ]}}
+  },
+  "dance": { "clip": "dance", "bpm": 120, "beats": 8 },
+  "cloth": [
+    { "id": "skirt", "kind": "cloth", "bone": "skirtRoot", "cols": 9,
+      "rows": 3, "spacing": 0.3, "pinTop": true,
+      "colliders": [{"type": "sphere", "bone": "upperLegL", "radius": 0.45}],
+      "visual": { "prefix": "SkirtCell", "size": [0.34, 0.34, 0.12], "color": [245, 130, 180] } }
+  ],
+  "model": { "source": "procedural", "path": null, "format": "bloxit-rig-1",
+             "boneNamespace": "bloxit", "scale": 1 }
+}
+```
+
+Rules: bones parents-first, acyclic, exactly one root, canonical names
+(`Rig.CANONICAL_BONES`); offsets in studs; angles radians `[yaw,pitch,roll]`
+(Ry·Rx·Rz); keyframes ascending within `duration`, sparse tracks allowed
+(missing channels = rest); `boneMap` aliases map glTF/VRM/PMX names onto the
+canonical skeleton (`Rig.mapExternalBones`, `Rig.fromGLTF`, `Rig.fromGLB`).
+`Rig.validate(rig)` returns `{ok,errors}`.
+
+**Swappable today:** skeleton/animation/cloth data + bone-name retargeting
+(`🎀 Load rig JSON…`). **Not imported:** skinned meshes, textures, morphs,
+IK, VRM spring bones — for that see `docs/12-PMX-MODELS.md` (local PMX
+importer + CPU skinning path).
+
+## Tests
+
+`node tests/rig.test.js` — validator, FK, clips/dance, cloth stability,
+external mapping. `node tests/platformer.test.js` — level rules, motion
+scripts, physics integration, template build, scheduler integration (coin
+hidden, HUD, checkpoint spawn, win, cloth stepping).

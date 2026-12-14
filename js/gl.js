@@ -501,11 +501,11 @@ function createRenderer(canvas, opts) {
     if (needNorm) setAttrib(p.a.aNorm, buffers.norm, 3);
     if (needUv) setAttrib(p.a.aUv, buffers.uv, 2);
   }
-  function makeBuffer(data) {
+  function makeBuffer(data, usage) {
     var b = gl.createBuffer();
     if (!b) return null;
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, data, usage || gl.STATIC_DRAW);
     if (R && R._buffers) R._buffers.push(b);
     return b;
   }
@@ -725,6 +725,37 @@ function createRenderer(canvas, opts) {
         setAttrib(lineProg.a.aPos, R._lineBuf, 3);
         gl.drawArrays(gl.LINES, 0, n);
         return n;
+      },
+      /* Skinned-mesh CPU path (js/model.js): pos/norm buffers are dynamic,
+         uv is static; `geo.groups` maps material ranges onto drawArrays.
+         Reuses R.draw() and mat.texByKind, so no shader/uniform risk. */
+      createSkinnedMesh: function (geo, opts) {
+        if (!geo || R._disposed || !geo.pos || !geo.norm) return null;
+        opts = opts || {};
+        var h = {
+          geo: geo,
+          _b: {
+            pos: makeBuffer(geo.pos, gl.DYNAMIC_DRAW),
+            norm: makeBuffer(geo.norm, gl.DYNAMIC_DRAW),
+            uv: geo.uv ? makeBuffer(geo.uv, gl.STATIC_DRAW) : null
+          }
+        };
+        if (!h._b.pos) return null;
+        geo.count = geo.count || (geo.pos.length / 3);
+        geo._b = h._b;
+        return h;
+      },
+      updateSkinnedMesh: function (mesh, pos, norm) {
+        if (!mesh || !mesh._b || R._disposed) return false;
+        try {
+          gl.bindBuffer(gl.ARRAY_BUFFER, mesh._b.pos);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos);
+          if (mesh._b.norm && norm) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, mesh._b.norm);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, norm);
+          }
+        } catch (e) { return false; }
+        return true;
       },
       createTexture: function (canvasEl, opts) {
         if (!canvasEl || R._disposed) { warn('BF.GL.createTexture: null canvas'); return null; }

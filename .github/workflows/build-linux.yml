@@ -59,9 +59,11 @@ jobs:
 
       - name: Syntax-check engine sources
         run: |
-          for f in js/core.js js/physics.js js/sim.js js/perf.js js/gl.js js/render.js \
-                   js/scripting.js js/network.js js/templates.js js/studio.js js/creator.js \
-                   js/blocks.js js/selector.js js/main.js apps/player/main.js apps/studio/main.js; do
+          for f in js/core.js js/physics.js js/sim.js js/perf.js js/gl.js js/model.js js/render.js \
+                   js/scripting.js js/network.js js/templates.js js/rig.js js/platformer.js \
+                   js/studio.js js/creator.js js/blocks.js js/selector.js js/main.js \
+                   scripts/import-model.js scripts/make-icons.js \
+                   apps/player/main.js apps/studio/main.js; do
             node --check "$f"
           done
           echo "syntax OK"
@@ -149,7 +151,7 @@ jobs:
             BloxItPlayer-*.AppImage / BloxItStudio-*.AppImage   (chmod +x and run)
             bloxitplayer_*.deb / bloxitstudio_*.deb             (Debian/Ubuntu)
             bloxit-native_*.deb                                 (native binary only)
-            BloxItPlayer-*.tar.gz / BloxItStudio-*.tar.gz       (unpacked apps)
+            bloxitplayer-*.tar.gz / bloxitstudio-*.tar.gz       (unpacked apps)
             SHA256SUMS-linux.txt                                (verify downloads)
 
           Docs: https://github.com/BorgorNinja/BloxIt/blob/main/docs/NATIVE-LINUX.md
@@ -165,13 +167,14 @@ jobs:
           tar -czf dist/bloxit-native-linux-x64.tar.gz -C dist/native-bundle bloxit-native-linux-x64
           mkdir -p dist/release
           cp dist/player/*.AppImage dist/studio/*.AppImage \
-             dist/player/*.deb dist/studio/*.tar.gz dist/player/*.tar.gz \
+             dist/player/*.deb dist/studio/*.deb \
+             dist/player/*.tar.gz dist/studio/*.tar.gz \
              native/dist/bloxit-native_*.deb \
              dist/bloxit-native-linux-x64.tar.gz dist/BloxIt-Linux-x64.tar.gz \
              dist/release/
           (cd dist/release && sha256sum BloxItPlayer-*.AppImage BloxItStudio-*.AppImage \
              bloxitplayer_*.deb bloxitstudio_*.deb bloxit-native_*.deb \
-             BloxItPlayer-*.tar.gz BloxItStudio-*.tar.gz \
+             bloxitplayer-*.tar.gz bloxitstudio-*.tar.gz \
              bloxit-native-linux-x64.tar.gz BloxIt-Linux-x64.tar.gz > SHA256SUMS-linux.txt)
           ls -lh dist/release
           cat dist/release/SHA256SUMS-linux.txt

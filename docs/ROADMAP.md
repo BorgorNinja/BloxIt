@@ -39,7 +39,38 @@ physics-suite spec · feature roadmap) + main-thread implementation.
 Verified this iteration: 9/9 JS suites green, 28/28 native checks,
 installer install→launch→uninstall, headless PPM frames.
 
-## Iteration 2 — queued (next prompt)
+## Iteration 2 — platformer, rigs & local PMX models ✅ (this release)
+
+Swarm: 2 more sub-agents (platformer/rig design · PMX import + WebGL1
+skinning design) + main-thread implementation.
+
+- [x] **Basic platformer demo**: 12 platforms (3 moving), 12 coins/gems,
+      3 checkpoints, goal arch, camera follow, HUD (coins/score/timer/deaths),
+      Restart, win state → 8-beat dance. `js/platformer.js` +
+      `build('platformer')` + Player selector card + Studio Toolbox entry.
+- [x] **Fully rigged chibi, dancing & clothing physics**: `js/rig.js` — 32
+      canonical bones, FK, sparse clips (idle/walk/jump/dance), pose blending,
+      and real verlet cloth/rope chains on `BF.Sim` (9×3 skirt, ponytail,
+      twin hair locks, ribbon, tail) with spherical leg colliders and ~60
+      animated visual parts. `Rig`/`Platformer` appended to script globals.
+- [x] **Mambo chibi model from the internet (local only)**: downloaded the
+      `[MMD] Mambo Chibi Model DL` fan port (photon56 / DeviantArt / MEGA,
+      "Model by cygames") — 859,460-byte PMX 2.0 with 9 PNG atlases. It is
+      **not committed, packaged, or fetched by CI** (fan-ported commercial
+      IP, local personal playtest only). `assets/models/README.md` has the
+      source, attribution and licensing notes.
+- [x] **PMX importer + skinned avatar**: `scripts/import-model.js`
+      (dependency-free PMX 2.0 parser, verified byte-exact on the real file)
+      emits a gitignored `bloxit-model-1` classic script; `js/model.js`
+      decodes it, uploads data-URI textures, CPU-skins a 52k-vertex soup
+      with 4-influence LBS, drives the 160 PMX bones from `BF.Rig` clips and
+      verlet cloth sway; `js/gl.js` gains dynamic mesh buffers;
+      `js/render.js` + `js/main.js` opt in when the asset exists.
+- [x] 12 JS suites green (new `rig`, `platformer`, `model`) + 28 native
+      checks; local PMX parse verified via `BLOXIT_PMX_LOCAL`.
+- [x] Docs: `docs/11-PLATFORMER-AND-RIGS.md`, `docs/12-PMX-MODELS.md`.
+
+## Iteration 3 — queued (next prompt)
 
 From the feature-roadmap agent (ranked) + physics-spec agent (phases):
 
@@ -61,6 +92,9 @@ From the feature-roadmap agent (ranked) + physics-spec agent (phases):
    joints between bodies, `stateHash()` determinism test.
 6. **Native Phase 2:** SDL2/OpenGL window for `bloxit-native`
    (reuse `js/gl.js` shaders; `--window` mode next to `--demo`).
+6b. **Skinned avatar polish:** optional GPU skinning shader (3-vec4 bone
+   palette, chunked draw calls), UV-morph blink expressions, verlet→bone
+   rotation bridge from PMX rigid bodies/joints, audio-synced dance.
 
 ## Iteration 3+ — queued
 

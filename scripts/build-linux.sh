@@ -61,7 +61,7 @@ Standalone downloads in the GitHub release (latest):
   BloxItPlayer-*.AppImage / BloxItStudio-*.AppImage   (chmod +x and run)
   bloxitplayer_*.deb / bloxitstudio_*.deb             (Debian/Ubuntu)
   bloxit-native_*.deb                                 (native binary only)
-  BloxItPlayer-*.tar.gz / BloxItStudio-*.tar.gz       (unpacked apps)
+  bloxitplayer-*.tar.gz / bloxitstudio-*.tar.gz       (unpacked apps)
   SHA256SUMS-linux.txt                                (verify downloads)
 
 Docs: https://github.com/BorgorNinja/BloxIt/blob/main/docs/NATIVE-LINUX.md

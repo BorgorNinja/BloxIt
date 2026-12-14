@@ -11,3 +11,12 @@ Thumbs.db
 # native build artifacts
 native/bloxit-native
 native/dist/
+
+# locally imported character models (fan-ported commercial art, never commit)
+assets/models/*
+!assets/models/README.md
+*.pmx
+*.pmd
+*.vmd
+*.glb
+*.vrm

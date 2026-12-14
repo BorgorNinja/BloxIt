@@ -116,7 +116,7 @@
   var PARAMS = [
     'game', 'workspace', 'script', 'Instance', 'Vector3', 'CFrame',
     'Color3', 'UDim2', 'print', 'warn', 'wait', 'spawn', 'delay',
-    'task', 'math', 'settings', 'tick', 'Enum', 'Sim', 'Physics'
+    'task', 'math', 'settings', 'tick', 'Enum', 'Sim', 'Physics', 'Rig', 'Platformer'
   ];
   function buildFunction(source) {
     // Source inside an async body: top-level `await wait()` is legal.
@@ -341,7 +341,7 @@
         game, workspace, inst, BF.Instance, BF.Vector3, BF.CFrame,
         BF.Color3, BF.UDim2, printFn, warnFn, twait, tspawn, tdelay,
         ttask, Math, settings, Heartbeat, BF.Enum || {},
-        BF.Sim || {}, BF.Physics || {}
+        BF.Sim || {}, BF.Physics || {}, BF.Rig || {}, BF.Platformer || {}
       );
     } catch (syncErr) {
       // An async IIFE should not throw synchronously, but stay defensive.

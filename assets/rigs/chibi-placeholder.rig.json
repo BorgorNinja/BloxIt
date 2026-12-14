@@ -1,0 +1,2009 @@
+{
+  "format": "bloxit-rig-1",
+  "name": "Chibi Dancer (procedural placeholder)",
+  "license": "CC0-1.0 — original procedural block design; no third-party character is included",
+  "units": "studs",
+  "up": "y",
+  "forward": "+z",
+  "height": 5,
+  "scale": 1,
+  "boneMap": {
+    "root": [
+      "Hips",
+      "hips",
+      "mixamorig:Hips",
+      "センター",
+      "Center"
+    ],
+    "spine": [
+      "Spine",
+      "spine",
+      "上半身"
+    ],
+    "chest": [
+      "Chest",
+      "UpperChest",
+      "chest",
+      "上半身2"
+    ],
+    "neck": [
+      "Neck",
+      "neck",
+      "首"
+    ],
+    "head": [
+      "Head",
+      "head",
+      "頭"
+    ],
+    "earL": [
+      "Ear_L",
+      "leftEar",
+      "左耳"
+    ],
+    "earR": [
+      "Ear_R",
+      "rightEar",
+      "右耳"
+    ],
+    "hairRoot": [
+      "HairRoot",
+      "hair_root"
+    ],
+    "hairL": [
+      "Hair_L",
+      "左髪"
+    ],
+    "hairR": [
+      "Hair_R",
+      "右髪"
+    ],
+    "hairBack": [
+      "HairBack",
+      "後髪"
+    ],
+    "accessory": [
+      "HeadTop_End",
+      "リボン",
+      "Ribbon"
+    ],
+    "upperArmL": [
+      "LeftUpperArm",
+      "leftUpperArm",
+      "左腕",
+      "腕_L"
+    ],
+    "lowerArmL": [
+      "LeftLowerArm",
+      "leftLowerArm",
+      "左ひじ",
+      "ひじ_L"
+    ],
+    "handL": [
+      "LeftHand",
+      "leftHand",
+      "左手首"
+    ],
+    "upperArmR": [
+      "RightUpperArm",
+      "rightUpperArm",
+      "右腕",
+      "腕_R"
+    ],
+    "lowerArmR": [
+      "RightLowerArm",
+      "rightLowerArm",
+      "右ひじ",
+      "ひじ_R"
+    ],
+    "handR": [
+      "RightHand",
+      "rightHand",
+      "右手首"
+    ],
+    "skirtRoot": [
+      "SkirtRoot",
+      "スカート",
+      "Skirt"
+    ],
+    "skirtF": [
+      "SkirtFront",
+      "スカート前"
+    ],
+    "skirtB": [
+      "SkirtBack",
+      "スカート後"
+    ],
+    "skirtL": [
+      "SkirtLeft",
+      "スカート左"
+    ],
+    "skirtR": [
+      "SkirtRight",
+      "スカート右"
+    ],
+    "upperLegL": [
+      "LeftUpperLeg",
+      "leftUpperLeg",
+      "左足"
+    ],
+    "lowerLegL": [
+      "LeftLowerLeg",
+      "leftLowerLeg",
+      "左ひざ"
+    ],
+    "footL": [
+      "LeftFoot",
+      "leftFoot",
+      "左足首"
+    ],
+    "upperLegR": [
+      "RightUpperLeg",
+      "rightUpperLeg",
+      "右足"
+    ],
+    "lowerLegR": [
+      "RightLowerLeg",
+      "rightLowerLeg",
+      "右ひざ"
+    ],
+    "footR": [
+      "RightFoot",
+      "rightFoot",
+      "右足首"
+    ],
+    "tailRoot": [
+      "TailRoot",
+      "尻尾",
+      "Tail"
+    ],
+    "tail1": [
+      "Tail1",
+      "尻尾1"
+    ],
+    "tail2": [
+      "Tail2",
+      "尻尾2"
+    ]
+  },
+  "bones": [
+    {
+      "name": "root",
+      "parent": null,
+      "offset": [
+        0,
+        2.5,
+        0
+      ],
+      "size": [
+        1.2,
+        0.6,
+        0.8
+      ],
+      "color": [
+        80,
+        90,
+        180
+      ],
+      "visible": false
+    },
+    {
+      "name": "spine",
+      "parent": "root",
+      "offset": [
+        0,
+        0.3,
+        0
+      ],
+      "size": [
+        1.2,
+        0.5,
+        0.7
+      ],
+      "color": [
+        235,
+        235,
+        245
+      ],
+      "visible": true
+    },
+    {
+      "name": "chest",
+      "parent": "spine",
+      "offset": [
+        0,
+        0.7,
+        0
+      ],
+      "size": [
+        1.4,
+        1,
+        0.8
+      ],
+      "color": [
+        70,
+        110,
+        210
+      ],
+      "visible": true
+    },
+    {
+      "name": "neck",
+      "parent": "chest",
+      "offset": [
+        0,
+        0.6,
+        0
+      ],
+      "size": [
+        0.4,
+        0.3,
+        0.4
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": false
+    },
+    {
+      "name": "head",
+      "parent": "neck",
+      "offset": [
+        0,
+        0.35,
+        0
+      ],
+      "size": [
+        1.5,
+        1.4,
+        1.4
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": true,
+      "shape": "Ball"
+    },
+    {
+      "name": "earL",
+      "parent": "head",
+      "offset": [
+        -0.5,
+        0.75,
+        -0.1
+      ],
+      "size": [
+        0.25,
+        0.7,
+        0.2
+      ],
+      "color": [
+        120,
+        80,
+        60
+      ],
+      "visible": true
+    },
+    {
+      "name": "earR",
+      "parent": "head",
+      "offset": [
+        0.5,
+        0.75,
+        -0.1
+      ],
+      "size": [
+        0.25,
+        0.7,
+        0.2
+      ],
+      "color": [
+        120,
+        80,
+        60
+      ],
+      "visible": true
+    },
+    {
+      "name": "hairRoot",
+      "parent": "head",
+      "offset": [
+        0,
+        0.7,
+        -0.15
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "color": [
+        90,
+        60,
+        45
+      ],
+      "visible": false
+    },
+    {
+      "name": "hairL",
+      "parent": "hairRoot",
+      "offset": [
+        -0.65,
+        -0.1,
+        0.1
+      ],
+      "size": [
+        0.3,
+        1,
+        0.3
+      ],
+      "color": [
+        90,
+        60,
+        45
+      ],
+      "visible": true
+    },
+    {
+      "name": "hairR",
+      "parent": "hairRoot",
+      "offset": [
+        0.65,
+        -0.1,
+        0.1
+      ],
+      "size": [
+        0.3,
+        1,
+        0.3
+      ],
+      "color": [
+        90,
+        60,
+        45
+      ],
+      "visible": true
+    },
+    {
+      "name": "hairBack",
+      "parent": "hairRoot",
+      "offset": [
+        0,
+        -0.1,
+        -0.65
+      ],
+      "size": [
+        0.6,
+        1.2,
+        0.4
+      ],
+      "color": [
+        90,
+        60,
+        45
+      ],
+      "visible": true
+    },
+    {
+      "name": "accessory",
+      "parent": "head",
+      "offset": [
+        0,
+        0.75,
+        0.4
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "color": [
+        255,
+        90,
+        140
+      ],
+      "visible": false
+    },
+    {
+      "name": "upperArmL",
+      "parent": "chest",
+      "offset": [
+        -0.9,
+        0.35,
+        0
+      ],
+      "size": [
+        0.5,
+        0.9,
+        0.5
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": true
+    },
+    {
+      "name": "lowerArmL",
+      "parent": "upperArmL",
+      "offset": [
+        0,
+        -0.9,
+        0
+      ],
+      "size": [
+        0.45,
+        0.9,
+        0.45
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": true
+    },
+    {
+      "name": "handL",
+      "parent": "lowerArmL",
+      "offset": [
+        0,
+        -0.9,
+        0
+      ],
+      "size": [
+        0.4,
+        0.4,
+        0.4
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": true
+    },
+    {
+      "name": "upperArmR",
+      "parent": "chest",
+      "offset": [
+        0.9,
+        0.35,
+        0
+      ],
+      "size": [
+        0.5,
+        0.9,
+        0.5
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": true
+    },
+    {
+      "name": "lowerArmR",
+      "parent": "upperArmR",
+      "offset": [
+        0,
+        -0.9,
+        0
+      ],
+      "size": [
+        0.45,
+        0.9,
+        0.45
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": true
+    },
+    {
+      "name": "handR",
+      "parent": "lowerArmR",
+      "offset": [
+        0,
+        -0.9,
+        0
+      ],
+      "size": [
+        0.4,
+        0.4,
+        0.4
+      ],
+      "color": [
+        255,
+        220,
+        190
+      ],
+      "visible": true
+    },
+    {
+      "name": "skirtRoot",
+      "parent": "root",
+      "offset": [
+        0,
+        -0.25,
+        0
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "color": [
+        245,
+        130,
+        180
+      ],
+      "visible": false
+    },
+    {
+      "name": "skirtF",
+      "parent": "skirtRoot",
+      "offset": [
+        0,
+        -0.2,
+        0.55
+      ],
+      "size": [
+        1.2,
+        0.5,
+        0.2
+      ],
+      "color": [
+        245,
+        130,
+        180
+      ],
+      "visible": true
+    },
+    {
+      "name": "skirtB",
+      "parent": "skirtRoot",
+      "offset": [
+        0,
+        -0.2,
+        -0.55
+      ],
+      "size": [
+        1.2,
+        0.5,
+        0.2
+      ],
+      "color": [
+        245,
+        130,
+        180
+      ],
+      "visible": true
+    },
+    {
+      "name": "skirtL",
+      "parent": "skirtRoot",
+      "offset": [
+        -0.6,
+        -0.2,
+        0
+      ],
+      "size": [
+        0.2,
+        0.5,
+        1
+      ],
+      "color": [
+        245,
+        130,
+        180
+      ],
+      "visible": true
+    },
+    {
+      "name": "skirtR",
+      "parent": "skirtRoot",
+      "offset": [
+        0.6,
+        -0.2,
+        0
+      ],
+      "size": [
+        0.2,
+        0.5,
+        1
+      ],
+      "color": [
+        245,
+        130,
+        180
+      ],
+      "visible": true
+    },
+    {
+      "name": "upperLegL",
+      "parent": "root",
+      "offset": [
+        -0.4,
+        -0.35,
+        0
+      ],
+      "size": [
+        0.6,
+        1,
+        0.6
+      ],
+      "color": [
+        70,
+        80,
+        150
+      ],
+      "visible": true
+    },
+    {
+      "name": "lowerLegL",
+      "parent": "upperLegL",
+      "offset": [
+        0,
+        -1,
+        0
+      ],
+      "size": [
+        0.55,
+        1,
+        0.55
+      ],
+      "color": [
+        70,
+        80,
+        150
+      ],
+      "visible": true
+    },
+    {
+      "name": "footL",
+      "parent": "lowerLegL",
+      "offset": [
+        0,
+        -1,
+        0.1
+      ],
+      "size": [
+        0.6,
+        0.35,
+        0.9
+      ],
+      "color": [
+        60,
+        60,
+        70
+      ],
+      "visible": true
+    },
+    {
+      "name": "upperLegR",
+      "parent": "root",
+      "offset": [
+        0.4,
+        -0.35,
+        0
+      ],
+      "size": [
+        0.6,
+        1,
+        0.6
+      ],
+      "color": [
+        70,
+        80,
+        150
+      ],
+      "visible": true
+    },
+    {
+      "name": "lowerLegR",
+      "parent": "upperLegR",
+      "offset": [
+        0,
+        -1,
+        0
+      ],
+      "size": [
+        0.55,
+        1,
+        0.55
+      ],
+      "color": [
+        70,
+        80,
+        150
+      ],
+      "visible": true
+    },
+    {
+      "name": "footR",
+      "parent": "lowerLegR",
+      "offset": [
+        0,
+        -1,
+        0.1
+      ],
+      "size": [
+        0.6,
+        0.35,
+        0.9
+      ],
+      "color": [
+        60,
+        60,
+        70
+      ],
+      "visible": true
+    },
+    {
+      "name": "tailRoot",
+      "parent": "root",
+      "offset": [
+        0,
+        0.1,
+        -0.5
+      ],
+      "size": [
+        0.2,
+        0.2,
+        0.2
+      ],
+      "color": [
+        120,
+        80,
+        60
+      ],
+      "visible": false
+    },
+    {
+      "name": "tail1",
+      "parent": "tailRoot",
+      "offset": [
+        0,
+        0.1,
+        -0.45
+      ],
+      "size": [
+        0.35,
+        0.35,
+        0.6
+      ],
+      "color": [
+        120,
+        80,
+        60
+      ],
+      "visible": true
+    },
+    {
+      "name": "tail2",
+      "parent": "tail1",
+      "offset": [
+        0,
+        0.15,
+        -0.45
+      ],
+      "size": [
+        0.3,
+        0.3,
+        0.6
+      ],
+      "color": [
+        140,
+        95,
+        70
+      ],
+      "visible": true
+    }
+  ],
+  "clips": {
+    "idle": {
+      "loop": true,
+      "duration": 2,
+      "fps": 30,
+      "tracks": {
+        "spine": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ],
+            "p": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0.03,
+              0
+            ],
+            "p": [
+              0,
+              0.04,
+              0
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ],
+            "p": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "head": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0.08,
+              0,
+              0.02
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "earL": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.5,
+            "r": [
+              0,
+              0,
+              0.12
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              -0.08
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "tail1": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0.2,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "walk": {
+      "loop": true,
+      "duration": 0.6,
+      "fps": 30,
+      "beats": 2,
+      "tracks": {
+        "upperLegL": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0.55,
+              0
+            ]
+          },
+          {
+            "t": 0.3,
+            "r": [
+              0,
+              -0.55,
+              0
+            ]
+          },
+          {
+            "t": 0.6,
+            "r": [
+              0,
+              0.55,
+              0
+            ]
+          }
+        ],
+        "upperLegR": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              -0.55,
+              0
+            ]
+          },
+          {
+            "t": 0.3,
+            "r": [
+              0,
+              0.55,
+              0
+            ]
+          },
+          {
+            "t": 0.6,
+            "r": [
+              0,
+              -0.55,
+              0
+            ]
+          }
+        ],
+        "upperArmL": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              -0.45,
+              0
+            ]
+          },
+          {
+            "t": 0.3,
+            "r": [
+              0,
+              0.45,
+              0
+            ]
+          },
+          {
+            "t": 0.6,
+            "r": [
+              0,
+              -0.45,
+              0
+            ]
+          }
+        ],
+        "upperArmR": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0.45,
+              0
+            ]
+          },
+          {
+            "t": 0.3,
+            "r": [
+              0,
+              -0.45,
+              0
+            ]
+          },
+          {
+            "t": 0.6,
+            "r": [
+              0,
+              0.45,
+              0
+            ]
+          }
+        ],
+        "spine": [
+          {
+            "t": 0,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.15,
+            "p": [
+              0,
+              0.06,
+              0
+            ]
+          },
+          {
+            "t": 0.3,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.45,
+            "p": [
+              0,
+              0.06,
+              0
+            ]
+          },
+          {
+            "t": 0.6,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "earR": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.3,
+            "r": [
+              0,
+              0,
+              -0.15
+            ]
+          },
+          {
+            "t": 0.6,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "jump": {
+      "loop": false,
+      "duration": 0.8,
+      "fps": 30,
+      "tracks": {
+        "upperArmL": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              2.4
+            ]
+          },
+          {
+            "t": 0.4,
+            "r": [
+              0,
+              0,
+              2.8
+            ]
+          },
+          {
+            "t": 0.8,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "upperArmR": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              -2.4
+            ]
+          },
+          {
+            "t": 0.4,
+            "r": [
+              0,
+              0,
+              -2.8
+            ]
+          },
+          {
+            "t": 0.8,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "upperLegL": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0.3,
+              0
+            ]
+          },
+          {
+            "t": 0.4,
+            "r": [
+              0,
+              -0.2,
+              0
+            ]
+          },
+          {
+            "t": 0.8,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "upperLegR": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              -0.2,
+              0
+            ]
+          },
+          {
+            "t": 0.4,
+            "r": [
+              0,
+              0.3,
+              0
+            ]
+          },
+          {
+            "t": 0.8,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "hairBack": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.2,
+            "r": [
+              0.35,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.8,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    },
+    "dance": {
+      "loop": true,
+      "duration": 4,
+      "fps": 30,
+      "beats": 8,
+      "tracks": {
+        "root": [
+          {
+            "t": 0,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.5,
+            "p": [
+              -0.12,
+              0.08,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1.5,
+            "p": [
+              0.12,
+              0.08,
+              0
+            ]
+          },
+          {
+            "t": 2,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 2.5,
+            "p": [
+              -0.12,
+              0.08,
+              0
+            ]
+          },
+          {
+            "t": 3,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 3.5,
+            "p": [
+              0.12,
+              0.08,
+              0
+            ]
+          },
+          {
+            "t": 4,
+            "p": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "chest": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.5,
+            "r": [
+              0,
+              0,
+              0.12
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1.5,
+            "r": [
+              0,
+              0,
+              -0.12
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 2.5,
+            "r": [
+              0,
+              0,
+              0.12
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 3.5,
+            "r": [
+              0,
+              0,
+              -0.12
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "head": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.5,
+            "r": [
+              0,
+              0,
+              0.15
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1.5,
+            "r": [
+              0,
+              0,
+              -0.15
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 2.5,
+            "r": [
+              0,
+              0,
+              0.15
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 3.5,
+            "r": [
+              0,
+              0,
+              -0.15
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "upperArmL": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              -0.4
+            ]
+          },
+          {
+            "t": 0.5,
+            "r": [
+              0,
+              0,
+              -2.6
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              -0.4
+            ]
+          },
+          {
+            "t": 1.5,
+            "r": [
+              0,
+              0,
+              -1.6
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              -0.4
+            ]
+          },
+          {
+            "t": 2.5,
+            "r": [
+              0,
+              0,
+              -2.6
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              -0.4
+            ]
+          },
+          {
+            "t": 3.5,
+            "r": [
+              0,
+              0,
+              -1.6
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              -0.4
+            ]
+          }
+        ],
+        "upperArmR": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0.4
+            ]
+          },
+          {
+            "t": 0.5,
+            "r": [
+              0,
+              0,
+              1.6
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              0.4
+            ]
+          },
+          {
+            "t": 1.5,
+            "r": [
+              0,
+              0,
+              2.6
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0.4
+            ]
+          },
+          {
+            "t": 2.5,
+            "r": [
+              0,
+              0,
+              1.6
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              0.4
+            ]
+          },
+          {
+            "t": 3.5,
+            "r": [
+              0,
+              0,
+              2.6
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              0.4
+            ]
+          }
+        ],
+        "earL": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              0.3
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              0.3
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "earR": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              -0.3
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              -0.3
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "tail1": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              0.35
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              -0.35
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ],
+        "skirtRoot": [
+          {
+            "t": 0,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 0.5,
+            "r": [
+              0,
+              0,
+              0.1
+            ]
+          },
+          {
+            "t": 1,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 1.5,
+            "r": [
+              0,
+              0,
+              -0.1
+            ]
+          },
+          {
+            "t": 2,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 2.5,
+            "r": [
+              0,
+              0,
+              0.1
+            ]
+          },
+          {
+            "t": 3,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          },
+          {
+            "t": 3.5,
+            "r": [
+              0,
+              0,
+              -0.1
+            ]
+          },
+          {
+            "t": 4,
+            "r": [
+              0,
+              0,
+              0
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "dance": {
+    "clip": "dance",
+    "bpm": 120,
+    "beats": 8,
+    "loop": true
+  },
+  "cloth": [
+    {
+      "id": "skirt",
+      "kind": "cloth",
+      "bone": "skirtRoot",
+      "iterations": 4,
+      "gravityScale": 1,
+      "wind": [
+        0,
+        0,
+        0
+      ],
+      "visual": {
+        "prefix": "SkirtCell",
+        "size": [
+          0.34,
+          0.34,
+          0.12
+        ],
+        "color": [
+          245,
+          130,
+          180
+        ]
+      },
+      "cols": 9,
+      "rows": 3,
+      "spacing": 0.3,
+      "anchorAxis": "x",
+      "pinTop": true,
+      "colliders": [
+        {
+          "type": "sphere",
+          "bone": "upperLegL",
+          "radius": 0.45
+        },
+        {
+          "type": "sphere",
+          "bone": "upperLegR",
+          "radius": 0.45
+        }
+      ]
+    },
+    {
+      "id": "hairPony",
+      "kind": "rope",
+      "bone": "hairBack",
+      "iterations": 4,
+      "gravityScale": 0.8,
+      "wind": [
+        0.4,
+        0,
+        0
+      ],
+      "visual": {
+        "prefix": "HairRope",
+        "size": [
+          0.22,
+          0.28,
+          0.22
+        ],
+        "color": [
+          90,
+          60,
+          45
+        ]
+      },
+      "segments": 6,
+      "segmentLength": 0.28,
+      "sag": 0.1
+    },
+    {
+      "id": "hairL",
+      "kind": "rope",
+      "bone": "hairL",
+      "iterations": 4,
+      "gravityScale": 0.8,
+      "wind": [
+        0.3,
+        0,
+        0
+      ],
+      "visual": {
+        "prefix": "HairLCell",
+        "size": [
+          0.18,
+          0.22,
+          0.18
+        ],
+        "color": [
+          90,
+          60,
+          45
+        ]
+      },
+      "segments": 4,
+      "segmentLength": 0.22
+    },
+    {
+      "id": "ribbon",
+      "kind": "rope",
+      "bone": "accessory",
+      "iterations": 4,
+      "gravityScale": 0.6,
+      "wind": [
+        0.6,
+        0,
+        0.1
+      ],
+      "visual": {
+        "prefix": "RibbonCell",
+        "size": [
+          0.16,
+          0.18,
+          0.1
+        ],
+        "color": [
+          255,
+          90,
+          140
+        ]
+      },
+      "segments": 3,
+      "segmentLength": 0.18
+    },
+    {
+      "id": "tailTip",
+      "kind": "rope",
+      "bone": "tail2",
+      "iterations": 4,
+      "gravityScale": 0.7,
+      "wind": [
+        0.2,
+        0,
+        0.3
+      ],
+      "visual": {
+        "prefix": "TailCell",
+        "size": [
+          0.2,
+          0.2,
+          0.24
+        ],
+        "color": [
+          140,
+          95,
+          70
+        ]
+      },
+      "segments": 4,
+      "segmentLength": 0.24
+    }
+  ],
+  "model": {
+    "source": "procedural",
+    "path": null,
+    "format": "bloxit-rig-1",
+    "boneNamespace": "bloxit",
+    "scale": 1
+  }
+}

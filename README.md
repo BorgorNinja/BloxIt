@@ -28,7 +28,10 @@ Opening `index.html` directly from disk also works (everything is local files).
 | `js/render.js` | BloxIt renderer on top of `js/gl.js` (raw WebGL1, written from scratch): procedural textures, part meshes, avatar rigs, player GUI, LOD geometry pooling |
 | `js/scripting.js` | Sandboxed creator scripts (await `wait()`, Heartbeat, templates) |
 | `js/network.js` | Authoritative server simulation, bot players, chat, share codes, WebSocket transport interface |
-| `js/templates.js` | Ready-made creations: baseplate, obby, house, button door, kill brick, lava, showcase world, **Physics Lab** (live solid/liquid/gas sim) |
+| `js/templates.js` | Ready-made creations: baseplate, obby, house, button door, kill brick, lava, showcase world, **Physics Lab** (live solid/liquid/gas sim), **Chibi Platformer** |
+| `js/rig.js` | `BF.Rig`: canonical 32-bone chibi skeleton, `bloxit-rig-1` rig descriptions, FK, idle/walk/jump/dance clips, verlet clothing physics |
+| `js/platformer.js` | `BF.Platformer`: level descriptor, pure gameplay rules, Part/Script builders, model slot |
+| `js/model.js` | `BF.Models`: optional local PMX asset decode + CPU skinning (see docs/12-PMX-MODELS.md) |
 | `js/studio.js` + `css/studio.css` | Roblox-Studio-like editor: Explorer tree, Properties, Toolbox, script editor, Output |
 | `js/main.js` | Integrator: fixed-timestep loop, input/cameras, Play/Stop, HUD/chat, perf wiring |
 
@@ -108,7 +111,7 @@ Roadmap: [docs/ROADMAP.md](docs/ROADMAP.md).
 ## Tests
 
 ```bash
-node tests/run_all.js   # 9 suites: physics, sim, perf, scripting, network, templates, blocks, glmath, selector
+node tests/run_all.js   # 12 suites: physics, sim, rig, platformer, model, perf, scripting, network, templates, blocks, glmath, selector
 ./native/bloxit-native --selftest
 ```
 

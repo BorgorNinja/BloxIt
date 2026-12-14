@@ -176,6 +176,13 @@
     addBot: addBot,
     removeBot: removeBot,
     setShadows: function (b) { shadowsOn = !!b; applyShadows(); },
+    setCamera: function (o) {
+      if (!o) return;
+      if (isFinite(o.yaw)) cam.yaw = o.yaw;
+      if (isFinite(o.pitch)) cam.pitch = o.pitch;
+      if (isFinite(o.dist)) cam.dist = Math.max(3, Math.min(28, o.dist));
+      if (o.firstPerson !== undefined) cam.firstPerson = !!o.firstPerson;
+    },
     setLocalColor: function (rgb) {
       // rgb: [r,g,b] 0..1 (creator shirt colour) — recolour the local avatar live
       localShirt = rgb && rgb.length === 3 ? [rgb[0], rgb[1], rgb[2]] : null;
@@ -227,7 +234,18 @@
     if (rec === localRec && localShirt) c = { torso: localShirt, legs: c.legs };
     var name = rec.player ? rec.player.Name : 'Player' + id;
     var rig = null;
+    // Opt-in: a locally imported skinned model (assets/models/*.js,
+    // gitignored) replaces the local player's blocky avatar. No asset →
+    // today's behaviour, unchanged.
     try {
+      var modelAsset = BF.Models && (BF.Models.Mambo || (function () {
+        var names = BF.Models.assetNames ? BF.Models.assetNames() : [];
+        return names.length ? BF.Models[names[0]] : null;
+      })());
+      if (rec === localRec && modelAsset && renderer.createSkinnedAvatar)
+        rig = renderer.createSkinnedAvatar(modelAsset.name, modelAsset);
+    } catch (e) { /* asset is optional */ }
+    if (!rig) try {
       rig = renderer.createAvatar(name, {
         torso: BF.Color3(c.torso[0], c.torso[1], c.torso[2]),
         leftLeg: BF.Color3(c.legs[0], c.legs[1], c.legs[2]),
@@ -700,6 +718,15 @@
   if (BF.Blocks && BF.Blocks.init) {
     try { BF.Blocks.init(engine); }
     catch (e) { startError('BlockScript failed: ' + (e && e.message)); }
+  }
+  if (BF.Platformer && BF.Platformer.attach) {
+    try { BF.Platformer.attach(engine); }
+    catch (e) { output('warn', 'Platformer host glue skipped: ' + (e && e.message)); }
+  }
+  /* Local model slot: load a user-imported (gitignored) character asset if
+     present. Fresh clones/CI have none — missing script is silent. */
+  if (BF.Models && BF.Models.injectAsset && !BF.Models.Mambo) {
+    try { BF.Models.injectAsset('assets/models/mambo.js'); } catch (e) {}
   }
   /* Desktop-app modes (Electron loads index.html?mode=player|studio; browser default = all-in-one) */
   var URLMODE = '';
